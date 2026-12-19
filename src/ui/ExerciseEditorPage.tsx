@@ -13,7 +13,7 @@ import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } fro
 import { LabelSpots } from "./LabelSpots";
 
 const SLOTS = 4;
-type Typed = { title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields };
+type Typed = { modelAnswer?: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields };
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
   try {
@@ -40,7 +40,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const error = props.error && props.error in t ? (props.error as ExerciseError) : undefined;
   const typed = error ? await typedValues() : undefined;
   const exercise: Exercise | undefined = saved && typed
-    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
+    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, model_answer: typed.modelAnswer ?? "", correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
     : saved;
   const fresh = !saved && typed ? typed : undefined;
   const modules = await catalog(db).modules(subject.id);
@@ -83,7 +83,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             <button type="submit" name="action" value="save" className="btn primary small">{t.tryAgain}</button>
           </div>
         )}
-        <div className="editor-cols">
+        <div className="editor-cols" data-type={saved?.type ?? fresh?.type ?? "multiple-choice"}>
         <div className="editor-main">
         <section className="panel form">
           <h2>{t.exerciseDetails}</h2>
@@ -172,6 +172,11 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               <label className="check"><input type="radio" name="correct" value={i} defaultChecked={i === markedIndex} />{t.markCorrect} {String.fromCharCode(65 + i)}</label>
             </div>
           ))}
+        </section>
+        <section className="panel form" data-for="short-answer">
+          <h2>{t.modelAnswer}</h2>
+          <label className="field">{t.modelAnswer}<textarea name="modelAnswer" defaultValue={exercise?.model_answer ?? fresh?.modelAnswer} placeholder={t.modelAnswerPlaceholder} /></label>
+          <p className="muted">{t.modelAnswerHint}</p>
         </section>
         </div>
         <div className="editor-side">

@@ -42,7 +42,7 @@ test("Add an interactive exercise (Teacher)", async ({ browser }) => {
   await expect(teacher.getByRole("heading", { name: "Write exercise", level: 1 })).toBeVisible();
   const type = teacher.getByRole("combobox", { name: /^Type/ });
   await expect(type.locator("option")).toHaveText([
-    "Quick knowledge check", "Multiple choice", "Label the diagram", "Short answer (not available yet)",
+    "Quick knowledge check", "Multiple choice", "Label the diagram", "Short answer",
     "Ordering", "Visualization-based (not available yet)", "Simulation (not available yet)",
   ]);
   await type.selectOption({ label: "Multiple choice" });
@@ -155,8 +155,9 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await expect(cell.getByRole("group", { name: "Module 1: Cell structure" })).toContainText("Lesson: OrganellesDone");
   await expect(cell.getByRole("group", { name: "Module 1: Cell structure" })).toContainText("Exercise: Quick check: organelle roles100%");
   await expect(cell.getByRole("group", { name: "Module 2: Membranes" })).toContainText("Not started");
-  await expect(student.getByTestId("completed")).toHaveText("2");
-  await expect(student.getByTestId("average")).toHaveText("100%");
+  // with the seeded short answer the Student was marked "partly" on (50%)
+  await expect(student.getByTestId("completed")).toHaveText("3");
+  await expect(student.getByTestId("average")).toHaveText("83%");
   await expect(student.getByText("Subjects in progress")).toBeVisible();
   // the latest Attempts, newest first; one opens its Exercise to review
   const recent = student.getByRole("table", { name: "Recent attempts" });
@@ -168,7 +169,7 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await student.goBack();
   await student.getByRole("combobox", { name: "Period" }).selectOption({ label: "This week" });
   await student.getByRole("button", { name: "Show" }).click();
-  await expect(student.getByTestId("completed")).toHaveText("2");
+  await expect(student.getByTestId("completed")).toHaveText("3");
   // phone width
   await student.setViewportSize({ width: 390, height: 800 });
   await expect(student.getByRole("heading", { name: "Your progress" })).toBeVisible();

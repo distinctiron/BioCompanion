@@ -16,7 +16,7 @@ test("Browse the catalog, open a subject, and open a lesson (Student)", async ({
   await mod.locator("summary").click();
   // a Draft lesson is not listed; a Published one is, not yet Done
   await expect(page.getByText("Osmosis (unfinished)")).toHaveCount(0);
-  const row = mod.getByRole("listitem").filter({ hasText: "Diffusion" });
+  const row = mod.getByRole("listitem").filter({ hasText: "Lesson 1: Diffusion" });
   await expect(row).toContainText("Not started");
   await row.getByRole("link", { name: /Diffusion/ }).click();
   await expect(page.getByRole("heading", { name: "Diffusion", level: 1 })).toBeVisible();
@@ -27,7 +27,7 @@ test("Browse the catalog, open a subject, and open a lesson (Student)", async ({
   // opened, so Done
   await page.getByRole("link", { name: "Cell Biology" }).first().click();
   await page.locator("details", { hasText: "Membranes" }).locator("summary").click();
-  await expect(page.locator("details", { hasText: "Membranes" }).getByRole("listitem").filter({ hasText: "Diffusion" })).toContainText("Done");
+  await expect(page.locator("details", { hasText: "Membranes" }).getByRole("listitem").filter({ hasText: "Lesson 1: Diffusion" })).toContainText("Done");
   // Dansk: labels change, the Teacher's content does not
   await page.getByRole("link", { name: /Diffusion/ }).click();
   await page.getByRole("button", { name: /Language/ }).click();

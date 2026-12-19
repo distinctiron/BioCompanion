@@ -1,3 +1,4 @@
+import { readMarkingMessage } from "../../marking";
 import { AiFailure, type AiGateway, type AiUse, type BlockCategory, type GuardVerdict, type ModelPrompt } from "./ai";
 import { Outbox } from "./email";
 import { createOutside } from "./outside";
@@ -13,6 +14,7 @@ import { MemoryStorage } from "./storage";
 export class StandInAi implements AiGateway {
   private blocked = new Map<string, BlockCategory>();
   private answer = "This is the stand-in answer.";
+  private scripted = false;
   private reachedMainModel: ModelPrompt[] = [];
   private guardState: "up" | "down" | "silent" = "up";
   private mainFailuresLeft = 0;
@@ -33,6 +35,7 @@ export class StandInAi implements AiGateway {
 
   mainModelAnswers(text: string) {
     this.answer = text;
+    this.scripted = true;
   }
 
   mainModelFailsTimes(times: number) {
@@ -74,18 +77,28 @@ export class StandInAi implements AiGateway {
     return { pass: true };
   }
 
-  async complete(prompt: ModelPrompt, _use: AiUse): Promise<string> {
+  async complete(prompt: ModelPrompt, use: AiUse): Promise<string> {
     if (this.spendingLimit) throw new AiFailure("spending-limit", "stand-in");
     this.reachedMainModel.push(prompt);
     if (this.mainFailuresLeft > 0) {
       this.mainFailuresLeft -= 1;
       throw this.mainFailure;
     }
-    return this.answer;
+    return use === "marking" && !this.scripted ? markByOverlap(prompt) : this.answer;
   }
 }
 
-/** Every outside service as a stand-in, with handles for tests to script and read them. */
+/** Unscripted, the stand-in marks a short answer by the words it shares with the Model answer: all of them right, some partly, none wrong. */
+function markByOverlap(prompt: ModelPrompt): string {
+  const text = prompt.messages.map((m) => m.content).join("\n");
+  const { modelAnswer: model, answer: student } = readMarkingMessage(text);
+  const words = (x: string) => new Set(x.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const wanted = [...words(model)];
+  const have = words(student);
+  const shared = wanted.filter((w) => have.has(w)).length;
+  return shared === wanted.length ? "right" : shared > 0 ? "partly" : "wrong";
+}
+
 /** A clock tests can move forward. */
 export class StandInClock {
   private t = Date.parse("2026-09-01T08:00:00Z");
@@ -95,6 +108,7 @@ export class StandInClock {
   }
 }
 
+/** Every outside service as a stand-in, with handles for tests to script and read them. */
 export function standInOutside(options: { teacherEmail?: string; guardTimeoutMs?: number } = {}) {
   const ai = new StandInAi();
   const email = new Outbox();

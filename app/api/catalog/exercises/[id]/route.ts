@@ -9,12 +9,12 @@ import { inFactory } from "@/settings";
 
 /** The form's values, kept for a minute so the editor can show them again with the reason the save was refused. */
 const DRAFT_COOKIE = "exercise-draft";
-const PLAIN = ["title", "type", "instructions", "prompt", "points", "correct", "correctFeedback", "incorrectFeedback", "option"];
+const PLAIN = ["modelAnswer", "title", "type", "instructions", "prompt", "points", "correct", "correctFeedback", "incorrectFeedback", "option"];
 const keep = (form: FormData) => {
   const one = (k: string) => text(form.get(k));
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
-    correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
+    correctFeedback: one("correctFeedback"), modelAnswer: one("modelAnswer"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
   }));
 };
 /** Every field of the form but the few the editor handles itself, in order, for the type settings. */
@@ -47,7 +47,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } else {
     const input = exerciseInput({
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
-      options: form.getAll("option"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
+      options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
     if (!input.ok) return refused(req, form, id, back, exercise?.id, input.error, inFactory(settings));
     if (exercise) {

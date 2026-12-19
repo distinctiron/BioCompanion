@@ -128,8 +128,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .appbar { padding: 0 0.75rem; }
   .brand span { font-size: 1rem; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
-  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
-  .nav-item { white-space: nowrap; }
+  .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .sidebar li { flex: 0 0 auto; }
+  .nav-item { white-space: nowrap; width: auto; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
   .login { padding: 1.5rem 0.75rem; }
@@ -224,6 +225,7 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--brand); margin-botto
 .stats .tile > .muted { align-self: start; }
 @media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .stats .tile { grid-template-rows: auto auto; } }
 .toolbar { justify-content: flex-end; align-items: end; margin-bottom: 1rem; }
+.toolbar.start { justify-content: flex-start; }
 progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--brand) 15%, var(--surface)); }
 progress::-webkit-progress-bar { background: color-mix(in srgb, var(--brand) 15%, var(--surface)); border-radius: 999px; }
 progress::-webkit-progress-value { background: var(--brand); border-radius: 999px; }
@@ -331,7 +333,8 @@ form > .page-head { margin-bottom: 0.5rem; }
 form:not(:has(select[name="type"] option[value="multiple-choice"]:checked)) [data-for="multiple-choice"],
 form:not(:has(select[name="type"] option[value="quick-check"]:checked)) [data-for="quick-check"],
 form:not(:has(select[name="type"] option[value="ordering"]:checked)) [data-for="ordering"],
-form:not(:has(select[name="type"] option[value="label-diagram"]:checked)) [data-for="label-diagram"] { display: none; }
+form:not(:has(select[name="type"] option[value="label-diagram"]:checked)) [data-for="label-diagram"],
+form:not(:has(select[name="type"] option[value="short-answer"]:checked)) [data-for="short-answer"] { display: none; }
 .q-card { border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem; display: grid; gap: 0.6rem; }
 .q-card .two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0.75rem; }
 .label-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0.6rem; align-items: end; }

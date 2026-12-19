@@ -6,16 +6,17 @@ import { labels } from "@/i18n/server";
 import { app, library } from "@/app-context";
 import { LabelBoard } from "@/ui/LabelBoard";
 import { exercises } from "@/exercises";
+import { cookies } from "next/headers";
 
 /**
  * Exercise: a Published Exercise a Student answers. The page is given the question and the option
  * texts only; the result shows the score and which parts were right or wrong, never the answer.
  */
-export default async function ExercisePage({ params, searchParams }: { params: Promise<{ id: string; exerciseId: string }>; searchParams: Promise<{ choose?: string }> }) {
+export default async function ExercisePage({ params, searchParams }: { params: Promise<{ id: string; exerciseId: string }>; searchParams: Promise<{ choose?: string; rephrase?: string }> }) {
   const me = await requireRole("Student");
   const { t } = await labels(me);
   const { id, exerciseId } = await params;
-  const { choose } = await searchParams;
+  const { choose, rephrase } = await searchParams;
   const x = exercises((await app()).db);
   const view = await x.forStudent(exerciseId);
   if (!view || view.subject.id !== id) notFound();
@@ -24,6 +25,9 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   const lib = await library();
   const picture = exercise.visualizationId ? await lib.get(exercise.visualizationId) : undefined;
   const pictureUrl = picture?.kind === "image" ? (await lib.link(picture.id)).url : undefined;
+  const short = exercise.type === "short-answer";
+  // A blocked answer is not stored: what was typed comes back, for a minute, in a cookie of the browser.
+  const typed = short && rephrase ? decodeURIComponent((await cookies()).get("answer-draft")?.value ?? "") : "";
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">
@@ -42,25 +46,39 @@ export default async function ExercisePage({ params, searchParams }: { params: P
       {result && (
         <section className="panel" aria-label={t.yourResult}>
           <div className="page-head">
-            <h2>{t.scoreIs}: {result.score}%</h2>
+            {result.score === null ? <h2>{t.yourResult}</h2> : <h2>{t.scoreIs}: {result.score}%</h2>}
             <span className="spacer" />
-            <span className={`badge ${result.score === 100 ? "ok" : "warn"}`}>{result.score}%</span>
+            {result.aiMarked && <span className="badge info">{t.aiMarked}</span>}
+            <span className={`badge ${result.score === 100 ? "ok" : "warn"}`}>{result.score === null ? t.awaitingMarking : `${result.score}%`}</span>
           </div>
+          {result.awaiting && <p>{t.awaitingNote}</p>}
+          {short && result.answer && <p className="muted">{t.yourAnswer}: {result.answer}</p>}
+          {!result.awaiting && (
           <ul className="rows" aria-label={t.yourResult}>
             {result.parts.map((p, i) => (
               <li key={i} className="row-item">
                 <span>{p.label}</span>
                 <span className="spacer" />
-                <span className={`badge ${p.correct ? "ok" : "warn"}`}>{p.correct ? `✓ ${t.right}` : `✗ ${t.incorrect}`}</span>
+                <span className={`badge ${p.correct ? "ok" : "warn"}`}>{p.mark ? (p.mark === "right" ? `✓ ${t.markRight}` : p.mark === "partly" ? `◐ ${t.markPartly}` : `✗ ${t.markWrong}`) : p.correct ? `✓ ${t.right}` : `✗ ${t.incorrect}`}</span>
               </li>
             ))}
           </ul>
+          )}
           {result.feedback && <p>{result.feedback}</p>}
           {result.reasoning && <p className="muted">{t.yourReasoning}: {result.reasoning}</p>}
           <p className="muted">{t.answersNotShown}</p>
         </section>
       )}
       <form action={`/api/exercises/${exercise.id}/attempts`} method="post" className="form panel" aria-label={exercise.title}>
+        {short ? (
+          <>
+            <h2>{exercise.prompt}</h2>
+            <label className="field">{t.yourAnswer}<textarea name="answer" defaultValue={typed} required /></label>
+            {rephrase && <div role="alert" className="alert warning"><div><strong>{t.rephraseTitle}</strong><p>{t.rephraseNote}</p></div></div>}
+            {choose && <p role="alert" className="alert warning">{t.writeAnAnswer}</p>}
+          </>
+        ) : (
+          <>
         {exercise.type === "multiple-choice" && (
           <fieldset className="choices">
             <legend><h2>{exercise.prompt}</h2></legend>
@@ -96,6 +114,8 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} listLabel={t.labelsList} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} moveText={t.labelMoveKeys} />
           : <p role="alert" className="alert warning">{t.imageGone}</p>)}
         {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
+          </>
+        )}
         <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>
         <p className="muted">{t.reasoningKept}</p>
         <div className="actions">
