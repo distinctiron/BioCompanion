@@ -32,6 +32,24 @@ describe("check sign-in", () => {
     expect(me?.role).toBe(role);
   });
 
+  // On a preview each server instance starts its own check database: a session signed on one
+  // must still name the seeded person on the next, or every page after sign-in shows Login.
+  it.each([["Student"], ["Teacher"]])("the seeded %s's session holds on a freshly started instance", async (role) => {
+    withEnv({ FACTORY_CHECK: "1" });
+    const res = await checkSignIn(new Request(`http://localhost/__check/sign-in?role=${role}&next=/`));
+    const session = readCookie(res.headers.get("set-cookie")!, SESSION_COOKIE);
+    withEnv({ FACTORY_CHECK: "1" });
+    const me = await personFromSession(session);
+    expect(me?.role).toBe(role);
+  });
+
+  it("the seeded Subjects keep their ids on a freshly started instance", async () => {
+    const { openCheckDatabase } = await import("@/db/database");
+    const { catalog } = await import("@/catalog");
+    const ids = async () => (await catalog(await openCheckDatabase()).all()).map((s) => s.id).sort();
+    expect(await ids()).toEqual(await ids());
+  });
+
   it("never sends anyone off the app", async () => {
     withEnv({ FACTORY_CHECK: "1" });
     const res = await checkSignIn(new Request("http://localhost/__check/sign-in?role=Student&next=//evil.example/x"));

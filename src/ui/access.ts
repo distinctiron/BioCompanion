@@ -10,3 +10,14 @@ export async function requireRole(role: Role): Promise<Person> {
   if (me.role !== role) notFound();
   return me;
 }
+
+/**
+ * For the Teacher's actions over HTTP: the Teacher, or the response to send instead
+ * (401 when nobody is signed in, 403 for a Student).
+ */
+export async function teacherOrResponse(): Promise<Person | Response> {
+  const me = await signedInPerson();
+  if (!me) return new Response("Sign in first", { status: 401 });
+  if (me.role !== "Teacher") return new Response("Only the Teacher may change the catalog", { status: 403 });
+  return me;
+}

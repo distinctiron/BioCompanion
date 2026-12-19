@@ -57,3 +57,19 @@ test("the seeded Teacher signed in by the check sign-in lands on the page asked 
   await expect(page).toHaveURL(/\/teacher\/passkeys$/);
   await expect(page.getByRole("heading", { name: "Passkeys", level: 1 })).toBeVisible();
 });
+
+// The factory looks at the pages by the machine's number, not by "localhost": the sign-in must
+// lead on at the address it was asked at, or the session cookie is left behind on the other name.
+test("signing in at the machine's numeric address keeps the session", async ({ page, baseURL }) => {
+  const byNumber = baseURL!.replace("localhost", "127.0.0.1");
+  await page.goto(`${byNumber}/__check/sign-in?role=Student&next=/catalog`);
+  await expect(page).toHaveURL(`${byNumber}/catalog`);
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+  await page.goto(`${byNumber}/__check/sign-in?role=Teacher&next=/teacher/catalog`);
+  await expect(page).toHaveURL(`${byNumber}/teacher/catalog`);
+  // what a form leads on to stays there too
+  await page.getByLabel("Title").first().fill("Mycology");
+  await page.getByRole("button", { name: "Create subject" }).click();
+  await expect(page).toHaveURL(new RegExp(`^${byNumber}/teacher/catalog/[^/]+$`));
+  await expect(page.getByRole("heading", { name: "Edit subject: Mycology" })).toBeVisible();
+});

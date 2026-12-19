@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 /** The one way the app reaches Postgres: Neon on the target, PGlite in check mode. */
 export interface Database {
@@ -40,9 +41,25 @@ export async function openCheckDatabase(opts: { seed?: boolean } = {}): Promise<
     const { migrate } = await import("./migrate");
     const { seed } = await import("../check/seed");
     await migrate(db);
-    await seed(db);
+    await withFixedIds(() => seed(db));
   }
   return db;
 }
 
-export const newId = () => randomUUID();
+const fixedIds = new AsyncLocalStorage<{ next: number }>();
+
+/**
+ * Runs `fn` with every id it makes taken from a fixed sequence, the same on every run.
+ * Check mode seeds with it: on a preview each server instance starts its own check database,
+ * and a session or link made on one must name the same seeded person or Subject on the next.
+ */
+export function withFixedIds<T>(fn: () => Promise<T>): Promise<T> {
+  return fixedIds.run({ next: 1 }, fn);
+}
+
+/** A new id: random, or the next of the fixed sequence inside withFixedIds. */
+export function newId(): string {
+  const seq = fixedIds.getStore();
+  if (!seq) return randomUUID();
+  return `00000000-0000-4000-8000-${(seq.next++).toString(16).padStart(12, "0")}`;
+}

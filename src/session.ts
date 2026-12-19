@@ -29,9 +29,12 @@ export function isHttps(req: Request): boolean {
 /**
  * The Set-Cookie for a session. Inside the factory's frame (framed) over HTTPS it is
  * SameSite=None; Secure; Partitioned so signing in holds in a frame on another site.
+ * With `session` it has no Max-Age, so it ends when the browser closes.
  */
-export function sessionCookieHeader(value: string, opts: { https: boolean; framed: boolean; maxAge?: number }): string {
-  const parts = [`${SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly", `Max-Age=${opts.maxAge ?? THIRTY_DAYS}`];
+export function sessionCookieHeader(value: string, opts: { https: boolean; framed: boolean; maxAge?: number; session?: boolean }): string {
+  const parts = [`${SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly"];
+  // A session cookie (no "Remember me") ends when the browser closes.
+  if (!opts.session) parts.push(`Max-Age=${opts.maxAge ?? THIRTY_DAYS}`);
   if (opts.framed && opts.https) parts.push("SameSite=None", "Secure", "Partitioned");
   else {
     parts.push("SameSite=Lax");

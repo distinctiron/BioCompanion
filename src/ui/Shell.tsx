@@ -18,6 +18,8 @@ const TEACHER_MENU: NavItem[] = [
   { key: "catalog", href: "/teacher/catalog" },
   { key: "media", href: "/teacher/media" },
   { key: "questionQueue", href: "/teacher/questions" },
+  { key: "classSetup", href: "/teacher/class" },
+  { key: "inviteStudents", href: "/teacher/class/invite" },
   { key: "classProgress", href: "/teacher/progress" },
   { key: "flaggedAnswers", href: "/teacher/flagged" },
   // Provisional: spec/app.ui sketches no Passkeys page and no such entry. The open question is in

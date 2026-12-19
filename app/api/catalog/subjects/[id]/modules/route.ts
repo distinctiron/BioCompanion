@@ -1,0 +1,17 @@
+import { app, seeOther } from "@/app-context";
+import { catalog } from "@/catalog";
+import { teacherOrResponse } from "@/ui/access";
+
+/** POST /api/catalog/subjects/:id/modules: the Teacher adds a Module at the end of the Subject's list. */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const me = await teacherOrResponse();
+  if (me instanceof Response) return me;
+  const { id } = await ctx.params;
+  const c = catalog((await app()).db);
+  if (!(await c.subject(id))) return new Response("Not found", { status: 404 });
+  const form = await req.formData();
+  const input = c.moduleInput({ name: form.get("name"), summary: form.get("summary") });
+  if (!input) return new Response("A module needs a name", { status: 400 });
+  await c.addModule(id, input);
+  return seeOther(`/teacher/catalog/${id}`);
+}

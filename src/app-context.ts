@@ -116,28 +116,49 @@ export function safeNext(next: string | null, fallback: string): string {
 }
 
 /** The Set-Cookie that signs the person in (a Teacher, with the passkey used). */
-export async function signInCookie(req: Request, person: Person, passkeyId?: string): Promise<string> {
+export async function signInCookie(req: Request, person: Person, passkeyId?: string, opts: { remember?: boolean } = {}): Promise<string> {
   const { settings } = await app();
   const value = sealSession({ personId: person.id, passkeyId }, settings.sessionSecret, now().getTime());
-  return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings) });
+  return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
 }
 
 /**
- * A redirect that signs the person in. `next` is a path on this app (see safeNext), sent as it is:
- * a relative Location keeps the browser on the origin it used, the one the cookie is set for. Built
- * from req.url it could name another origin (the server's own address, behind the factory's proxy),
- * where the browser holds no session and lands on Login.
+ * A redirect to a path on this app. The Location is the path alone, so the browser stays on
+ * the address it asked: behind a proxy, or asked as 127.0.0.1, the request's own URL names
+ * another host, and a session cookie set here would be left behind there.
  */
+export function seeOther(path: string, headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: 303, headers: { ...headers, location: safeNext(path, "/") } });
+}
+
+/** A redirect that signs the person in, to `next` (a path on this app, see safeNext) or else their start page. */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
   const cookie = await signInCookie(req, person);
-  return new Response(null, { status: 303, headers: { location: safeNext(next, startPage(person.role)), "set-cookie": cookie } });
+  return seeOther(safeNext(next, startPage(person.role)), { "set-cookie": cookie });
 }
 
 /** A redirect to the sign-in page that signs the person out. */
 export async function signOutResponse(req: Request): Promise<Response> {
   const { settings } = await app();
   const cookie = sessionCookieHeader("", { https: isHttps(req), framed: inFactory(settings), maxAge: 0 });
-  return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": cookie } });
+  return seeOther("/login", { "set-cookie": cookie });
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });
+
+/** For a form that posts with fetch: signs the person in and answers where to go next. */
+export async function signInJson(req: Request, person: Person, next: string, opts: { remember?: boolean } = {}): Promise<Response> {
+  const cookie = await signInCookie(req, person, undefined, opts);
+  return Response.json({ next: safeNext(next, "/") }, { headers: { "set-cookie": cookie } });
+}
+
+/** This app's own address: APP_URL when set, else the request's. */
+export function appOrigin(settings: { appUrl?: string }, headers: Headers): string {
+  return settings.appUrl ?? `${headers.get("x-forwarded-proto")?.split(",")[0].trim() ?? "http"}://${headers.get("host")}`;
+}
+
+/** A JSON request body as an object; an empty object when it is not one. */
+export async function jsonBody(req: Request): Promise<Record<string, unknown>> {
+  const body = await req.json().catch(() => ({}));
+  return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+}
