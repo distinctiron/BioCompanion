@@ -37,8 +37,16 @@ export function JoinCodeForm({ lang, initialCode, initialCheck }: { lang: Lang; 
     }
   }
 
+  /** A code that cannot be right (wrong length) is refused here, without asking the server. */
+  function onBlur() {
+    if (code.trim() !== "" && normalise(code).length !== CODE_LENGTH) setCheck({ ok: false, reason: "wrong" });
+  }
+
   return (
-    <form className="form" onSubmit={(e) => e.preventDefault()} noValidate>
+    <form className="form" onSubmit={(e) => {
+        e.preventDefault();
+        onBlur();
+      }} noValidate>
       <label className="field">
         <span>{t.classCode}</span>
         <input
@@ -49,6 +57,7 @@ export function JoinCodeForm({ lang, initialCode, initialCheck }: { lang: Lang; 
           placeholder={t.classCodePlaceholder}
           value={code}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           aria-invalid={typeof check === "object" && !check.ok}
           aria-describedby="code-answer"
         />

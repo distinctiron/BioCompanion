@@ -84,6 +84,21 @@ test("a wrong code gives a clear message under the field", async ({ browser }) =
   await expect(student.getByRole("link", { name: "Continue" })).toHaveCount(0);
 });
 
+test("a code of the wrong length shows the wrong-code message on blur, without being checked", async ({ browser }) => {
+  const student = await visitor(browser);
+  await student.goto("/join");
+  let checks = 0;
+  await student.route("**/api/join/check", (route) => {
+    checks++;
+    return route.continue();
+  });
+  await student.getByLabel("Class code").fill("BIO-7K4Q");
+  await student.getByLabel("Class code").blur();
+  await expect(student.locator("main").getByRole("alert")).toContainText("This class code is not right");
+  await expect(student.getByRole("link", { name: "Continue" })).toHaveCount(0);
+  expect(checks).toBe(0);
+});
+
 test("joining after the closing date, or once joining is closed, is refused", async ({ page, browser }) => {
   const link = await openJoiningAndGetInviteLink(page);
   await setJoining(page, { closesOn: "2020-01-31" });
