@@ -178,3 +178,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .lesson-content { max-width: 46rem; }
 .prose { white-space: pre-wrap; line-height: 1.6; margin: 0 0 1rem; }
 @media (max-width: 600px) { .lesson-content { padding: 1rem; } .actions .btn { flex: 1 1 100%; } }
+
+/* ClassRoster */
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 0.7rem 1rem; border-bottom: 1px solid var(--line); }
+.table th { font-weight: 600; color: var(--muted); }
+.table tr:last-child td { border-bottom: 0; }

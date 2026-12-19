@@ -1,3 +1,4 @@
+import { roster } from "./roster";
 import { cookies } from "next/headers";
 import { readSettings, inFactory, type Settings } from "./settings";
 import { openCheckDatabase, openPostgres, type Database } from "./db/database";
@@ -62,7 +63,8 @@ export function seeOther(path: string, headers: Record<string, string> = {}): Re
 
 /** A redirect that signs the person in. */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
-  const { settings } = await app();
+  const { settings, db } = await app();
+  await roster(db).markActive(person.id);
   const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings) });
   return seeOther(next, { "set-cookie": cookie });
 }
@@ -78,7 +80,8 @@ export const notFound = () => new Response("Not found", { status: 404 });
 
 /** For a form that posts with fetch: signs the person in and answers where to go next. */
 export async function signInJson(req: Request, person: Person, next: string, opts: { remember?: boolean } = {}): Promise<Response> {
-  const { settings } = await app();
+  const { settings, db } = await app();
+  await roster(db).markActive(person.id);
   const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
   return Response.json({ next: safeNext(next, "/") }, { headers: { "set-cookie": cookie } });
 }
