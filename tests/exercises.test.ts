@@ -176,3 +176,62 @@ describe("Done", () => {
     expect(await mod()).toMatchObject({ started: true, done: false, lessons: [{ started: true, done: false }] });
   });
 });
+
+describe("knowledge check, ordering and label the diagram", () => {
+  const typed = (type: string, fields: Record<string, string[]>) => exerciseInput({ title: "T", type, prompt: "P", points: "1", fields });
+  const ok = (r: ReturnType<typeof exerciseInput>) => (r as { ok: true; value: never }).value;
+  const quick = {
+    qText: ["Mitochondria make ATP.", "Which organelle makes ATP?", "", "", ""],
+    qFormat: ["true-false", "choice", "", "", ""],
+    q0tf: ["0"],
+    q1choice: ["Mitochondrion", "Nucleus", "Ribosome", ""],
+    q1correct: ["0"],
+  };
+
+  it("a Knowledge check needs a question with a marked right answer; an Ordering two steps; a diagram a Visualization and a marked spot", () => {
+    expect(typed("quick-check", quick)).toMatchObject({ ok: true });
+    expect(typed("quick-check", { ...quick, q0tf: [] , qText: ["Q", "", "", "", ""], qFormat: ["true-false", "", "", "", ""] })).toEqual({ ok: false, error: "errQuestionIncomplete" });
+    expect(typed("quick-check", { qText: ["", "", "", "", ""] })).toEqual({ ok: false, error: "errNeedQuestions" });
+    expect(typed("ordering", { step: ["One", "Two", ""] })).toMatchObject({ ok: true });
+    expect(typed("ordering", { step: ["One"] })).toEqual({ ok: false, error: "errNeedSteps" });
+    const viz = "00000000-0000-4000-8000-000000000001";
+    expect(typed("label-diagram", { vizId: [viz], labelText: ["Nucleus"], labelX: ["0.5"], labelY: ["0.5"] })).toMatchObject({ ok: true });
+    expect(typed("label-diagram", { vizId: [viz], labelText: ["Nucleus"], labelX: [""], labelY: [""] })).toEqual({ ok: false, error: "errNeedLabels" });
+    expect(typed("label-diagram", { vizId: [""], labelText: ["Nucleus"], labelX: ["0.5"], labelY: ["0.5"] })).toEqual({ ok: false, error: "errNeedLabels" });
+  });
+
+  it("each part is scored on its own, and the data a Student gets holds no answers, order or positions", async () => {
+    const { m, x } = await setup();
+    const q = (await x.create({ moduleId: m.id }, ok(typed("quick-check", quick))))!;
+    const o = (await x.create({ moduleId: m.id }, ok(typed("ordering", { step: ["Alpha", "Bravo", "Charlie", "Delta"] }))))!;
+    const l = (await x.create({ moduleId: m.id }, ok(typed("label-diagram", { vizId: ["00000000-0000-4000-8000-000000000001"], labelText: ["Nucleus", "Wall"], labelX: ["0.2", "0.8"], labelY: ["0.3", "0.7"] }))))!;
+    for (const e of [q, o, l]) await x.publish(e.id);
+    // a Student's view: no marks, no order (the steps are shuffled), no positions
+    const seenQ = JSON.stringify(await x.forStudent(q.id));
+    expect(seenQ).not.toMatch(/correct|"tf"/i);
+    const seenO = (await x.forStudent(o.id))!.exercise.steps!;
+    expect([...seenO].sort()).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+    expect(seenO).not.toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+    const seenL = JSON.stringify(await x.forStudent(l.id));
+    expect(seenL).not.toMatch(/0\.2|0\.8|0\.3|0\.7/);
+    // Knowledge check: one of two parts right
+    const rq = (await x.submit(STUDENT, q.id, { fields: { q0: "0", q1: "1" } })) as { score: number; parts: { correct: boolean }[] };
+    expect(rq.score).toBe(50);
+    expect(rq.parts.map((p) => p.correct)).toEqual([true, false]);
+    expect(await x.submit(STUDENT, q.id, { fields: {} })).toBe("no-answer");
+    // Ordering: put each shuffled step in its true place, then swap two
+    const place = (steps: string[], swap = false) => {
+      const truth = ["Alpha", "Bravo", "Charlie", "Delta"];
+      const f: Record<string, string> = {};
+      steps.forEach((s, j) => (f[`pos${j}`] = String(truth.indexOf(s) + 1)));
+      if (swap) [f.pos0, f.pos1] = [f.pos1, f.pos0];
+      return f;
+    };
+    expect((await x.submit(STUDENT, o.id, { fields: place(seenO) })) as { score: number }).toMatchObject({ score: 100 });
+    expect((await x.submit(STUDENT, o.id, { fields: place(seenO, true) })) as { score: number }).toMatchObject({ score: 50 });
+    // Label the diagram: near the spot counts, far does not
+    expect(await x.submit(STUDENT, l.id, { fields: { x0: "0.21", y0: "0.31", x1: "0.1", y1: "0.1" } })).toMatchObject({ score: 50 });
+    expect(await x.submit(STUDENT, l.id, { fields: { x0: "0.2", y0: "0.3", x1: "0.8", y1: "0.7" } })).toMatchObject({ score: 100 });
+    expect((await x.latest(STUDENT, l.id))!.score).toBe(100);
+  });
+});

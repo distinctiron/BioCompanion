@@ -15,6 +15,8 @@ export type Settings = {
   resendApiKey?: string;
   aiGatewayApiKey?: string;
   teacherEmail?: string;
+  /** Authorises the scheduled job; optional, the job answers 404 without it. */
+  cronSecret?: string;
 };
 
 export class MissingSettingsError extends Error {
@@ -48,6 +50,7 @@ export function readSettings(env: Env = process.env): Settings {
     aiGatewayApiKey: env.AI_GATEWAY_API_KEY || undefined,
     sessionSecret: env.SESSION_SECRET!,
     teacherEmail: env.TEACHER_EMAIL,
+    cronSecret: env.CRON_SECRET || undefined,
   };
 }
 
