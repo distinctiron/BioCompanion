@@ -4,6 +4,7 @@
   "regions": ["fra1"],
   "crons": [
     { "path": "/api/jobs/mark-awaiting", "schedule": "*/15 * * * *" },
-    { "path": "/api/jobs/expire-conversations", "schedule": "30 3 * * *" }
+    { "path": "/api/jobs/expire-conversations", "schedule": "30 3 * * *" },
+    { "path": "/api/jobs/account-retention", "schedule": "0 4 * * *" }
   ]
 }
