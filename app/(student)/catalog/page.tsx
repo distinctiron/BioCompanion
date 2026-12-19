@@ -7,14 +7,13 @@ import { catalog } from "@/catalog";
 import { LevelFilter } from "./LevelFilter";
 
 /** Catalog: every Published Subject with its Level; the level filter only narrows the list. */
-export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ level?: string; q?: string }> }) {
+export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ level?: string }> }) {
   const me = await requireRole("Student");
   const { t } = await labels(me);
-  const { level = "", q = "" } = await searchParams;
+  const { level = "" } = await searchParams;
   const c = catalog((await app()).db);
   const [all, levels] = await Promise.all([c.published(), c.levels()]);
-  const byLevel = level ? all.filter((s) => s.level === level) : all;
-  const subjects = q.trim() ? byLevel.filter((s) => s.title.toLowerCase().includes(q.trim().toLowerCase())) : byLevel;
+  const subjects = level ? all.filter((s) => s.level === level) : all;
   return (
     <Shell person={me} active="/catalog">
       <div className="page-head">

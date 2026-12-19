@@ -134,11 +134,12 @@ export function lessons(db: Database) {
     async publishedTitles(): Promise<{ id: string; module_id: string; title: string }[]> {
       return db.query<{ id: string; module_id: string; title: string }>("SELECT id, module_id, published_title AS title FROM lessons WHERE status = 'published' ORDER BY position");
     },
-    /** Which Students have opened which Lessons (ids for counting only). */
-    async openedByStudents(since?: Date): Promise<{ lesson_id: string; person_id: string }[]> {
+    /** Which Students have opened which Lessons within the window (ids for counting only). */
+    async openedByStudents(window: { since?: Date; until?: Date } = {}): Promise<{ lesson_id: string; person_id: string }[]> {
       return db.query<{ lesson_id: string; person_id: string }>(
-        "SELECT o.lesson_id, o.person_id FROM lesson_opens o JOIN people p ON p.id = o.person_id AND p.role = 'Student' WHERE $1::timestamptz IS NULL OR o.at >= $1",
-        [since?.toISOString() ?? null],
+        `SELECT o.lesson_id, o.person_id FROM lesson_opens o JOIN people p ON p.id = o.person_id AND p.role = 'Student'
+         WHERE ($1::timestamptz IS NULL OR o.at >= $1) AND ($2::timestamptz IS NULL OR o.at < $2)`,
+        [window.since?.toISOString() ?? null, window.until?.toISOString() ?? null],
       );
     },
     async markOpened(personId: string, lessonId: string) {

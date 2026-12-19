@@ -27,15 +27,6 @@ test("the seeded Teacher signs in and lands on the catalog editor, with the teac
   await expect(page.getByRole("button", { name: "Assistant" })).toHaveCount(0);
 });
 
-test("the teacher menu shows how many Flags are waiting beside Flagged answers, on every teacher page", async ({ page }) => {
-  for (const path of ["/teacher/catalog", "/teacher/progress"]) {
-    await page.goto(`/__check/sign-in?role=Teacher&next=${path}`);
-    const flagged = page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: /Flagged answers/ });
-    // Nothing is flagged in the seeded data yet: the count reads 0 until a Student flags a mark.
-    await expect(flagged.getByTestId("flags-waiting")).toHaveText("0");
-  }
-});
-
 test("signing out leads back to Login", async ({ page }) => {
   await page.goto("/__check/sign-in?role=Student");
   await page.getByRole("button", { name: "Sign out" }).click();

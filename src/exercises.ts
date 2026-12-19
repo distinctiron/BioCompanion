@@ -58,8 +58,10 @@ export type StudentExercise = {
 export type Part = { label: string; correct: boolean };
 export type AttemptResult = { score: number; parts: Part[]; feedback: string; reasoning: string };
 export type VisibleExercise = { id: string; module_id: string; lesson_id: string | null; title: string; type: ExerciseType };
-/** A Student's latest Attempt at an Exercise; `attempts` is how many they made (a count may arrive as text). */
-export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: string | number };
+/** A Student's latest Attempt at an Exercise; `attempts` is how many they made. */
+export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: number };
+/** A span of time: from `since` (when given) up to, not including, `until` (when given). */
+export type Window = { since?: Date; until?: Date };
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -210,15 +212,17 @@ export function exercises(db: Database) {
      * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
      * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
      */
-    async latestPerStudent(since?: Date): Promise<LatestAttempt[]> {
-      return db.query<LatestAttempt>(
+    async latestPerStudent(window: Window = {}): Promise<LatestAttempt[]> {
+      const rows = await db.query<Omit<LatestAttempt, "attempts"> & { attempts: string | number }>(
         `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
-           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id AND ($1::timestamptz IS NULL OR b.at >= $1)) AS attempts
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id
+              AND ($1::timestamptz IS NULL OR b.at >= $1) AND ($2::timestamptz IS NULL OR b.at < $2)) AS attempts
          FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
-         WHERE $1::timestamptz IS NULL OR a.at >= $1
+         WHERE ($1::timestamptz IS NULL OR a.at >= $1) AND ($2::timestamptz IS NULL OR a.at < $2)
          ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
-        [since?.toISOString() ?? null],
+        [window.since?.toISOString() ?? null, window.until?.toISOString() ?? null],
       );
+      return rows.map((r) => ({ ...r, attempts: Number(r.attempts) }));
     },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
     async openable(id: string): Promise<PublishedExercise | undefined> {

@@ -44,6 +44,14 @@ async function newStudent(browser: Browser, link: string, first: string, last: s
   return student;
 }
 
+/** A Student's own id, as their own browser holds it in the sign-in cookie they were given. */
+async function ownId(student: Page): Promise<string> {
+  const cookie = (await student.context().cookies()).find((c) => c.name === "session")!;
+  const id = JSON.parse(Buffer.from(cookie.value.split(".")[0], "base64url").toString("utf8")).pid as string;
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  return id;
+}
+
 async function attempt(student: Page, subject: string, module: string, exercise: string, option: string) {
   await student.goto("/catalog");
   await student.getByRole("link", { name: `Open subject: ${subject}` }).click();
@@ -72,14 +80,14 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
   await expect(teacher.getByText("Individual results stay private")).toBeVisible();
   const row = () => teacher.getByRole("region", { name: subject }).getByRole("row", { name: /Energy flow check/ });
 
-  const people: { first: string; last: string; email: string; page: Page }[] = [];
-  const answers = ["The wrong one", "The wrong one", "The right one", "The right one", "The right one"];
+  const people: { first: string; last: string; email: string; id: string; page: Page }[] = [];
+  const answers = ["The wrong one", "The wrong one", "The wrong one", "The wrong one", "The right one"];
   for (let i = 0; i < 5; i++) {
     const first = `Zephyrine${i}`;
     const last = `Quillfeather${RUN}`;
     const email = `zq${i}-${RUN}@school.example`;
     const page = await newStudent(browser, link, first, last, email);
-    people.push({ first, last, email, page });
+    people.push({ first, last, email, id: await ownId(page), page });
     // the first Student gets it wrong, then right: one retry
     if (i === 0) {
       await attempt(page, subject, "Reef layers", "Energy flow check", "The wrong one");
@@ -95,12 +103,12 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
   }
   // 2. See where the class is struggling (page ClassProgress)
   await expect(row()).not.toContainText("Hidden");
-  // latest Attempts: 4 right (first Student's retry counts), 1 wrong -> 80%; one retry over 5 Students -> 0.2
-  await expect(row().getByRole("cell").nth(1)).toHaveText("80%");
-  await expect(row().getByRole("cell").nth(2)).toHaveText("80%");
+  // latest Attempts: 2 right (first Student's retry counts), 3 wrong -> 40%; one retry over 5 Students -> 0.2
+  await expect(row().getByRole("cell").nth(1)).toHaveText("40%");
+  await expect(row().getByRole("cell").nth(2)).toHaveText("40%");
   await expect(row().getByRole("cell").nth(3)).toHaveText(/^\d+%$/);
   await expect(row().getByRole("cell").nth(4)).toHaveText("0.2");
-  await expect(teacher.getByRole("region", { name: subject }).getByRole("row", { name: new RegExp(`^${subject}`) })).toContainText("80%");
+  await expect(teacher.getByRole("region", { name: subject }).getByRole("row", { name: new RegExp(`^${subject}`) })).toContainText("40%");
   const struggling = teacher.getByRole("region", { name: "Where the class struggles" });
   await expect(struggling.getByRole("row", { name: /Energy flow check/ })).toContainText(subject);
   await expect(struggling.getByRole("row", { name: /Energy flow check/ })).toContainText("Struggling");
@@ -109,14 +117,15 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
   await teacher.getByLabel("Period").selectOption({ label: "This week" });
   await teacher.getByRole("button", { name: "Show" }).click();
   await expect(teacher.getByLabel("Period")).toHaveValue("week");
-  await expect(row().getByRole("cell").nth(1)).toHaveText("80%");
+  await expect(row().getByRole("cell").nth(1)).toHaveText("40%");
 
-  // No response contains a Student's name or email, or a per-Student row
+  // No response contains a Student's name, email or id, or a per-Student row
   const body = await (await teacher.request.get("/teacher/progress")).text();
   for (const p of people) {
     expect(body).not.toContain(p.first);
     expect(body).not.toContain(p.last);
     expect(body).not.toContain(p.email);
+    expect(body).not.toContain(p.id);
   }
   const text = await teacher.locator("body").innerText();
   expect(text).not.toMatch(/Quillfeather|Zephyrine|@school\.example/);

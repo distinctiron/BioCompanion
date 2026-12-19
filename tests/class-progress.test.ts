@@ -5,7 +5,7 @@ import { catalog } from "@/catalog";
 import { lessons } from "@/lessons";
 import { people } from "@/people";
 import { exercises, exerciseInput } from "@/exercises";
-import { classProgress, MIN_STUDENTS } from "@/class-progress";
+import { classProgress, MIN_STUDENTS, STRUGGLING_BELOW } from "@/class-progress";
 
 async function setup(studentCount: number) {
   const db = await openCheckDatabase({ seed: false });
@@ -43,7 +43,7 @@ describe("class progress", () => {
     await x.submit(students[4].id, e.id, { choice: "1" });
     const p = await classProgress(db);
     expect(p.subjects[0].lessons[0].exercises[0].figures).toEqual({ averageScore: 80, shareRight: 80, averageCompletion: 83, averageRetries: 0.2 });
-    expect(p.struggling.map((s) => s.title)).toEqual(["Q1"]);
+    expect(p.struggling).toEqual([]); // 80% is not below the struggling threshold
     const text = JSON.stringify(p);
     for (const st of students) expect(text).not.toContain(st.id), expect(text).not.toContain(st.email), expect(text).not.toContain(st.name);
   });
@@ -84,5 +84,56 @@ describe("class progress", () => {
     expect((await classProgress(db)).totals.averageScore).toBe(100);
     expect((await classProgress(db, { period: "month" })).totals).toEqual({ averageScore: null, overallCompletion: null, lessonsCompleted: null, exercisesCompleted: null });
     expect((await classProgress(db, { period: "week" })).subjects[0].figures).toBeNull();
+  });
+  it("counts a Lesson as done when all its Exercises are done, not when it is only opened", async () => {
+    const { db, x, e, students } = await setup(5);
+    const lesson = lessons(db);
+    const lessonId = (await lesson.publishedTitles())[0].id;
+    for (const st of students) await lesson.markOpened(st.id, lessonId);
+    const opened = await classProgress(db);
+    expect(opened.totals.lessonsCompleted).toBe(0);
+    expect(opened.subjects[0].lessonsCompleted).toBe(0);
+    for (const st of students) await x.submit(st.id, e.id, { choice: "1" });
+    expect((await classProgress(db)).totals.lessonsCompleted).toBe(100);
+  });
+  it("shows a Lesson with no Exercises, done once opened, with no score figures", async () => {
+    const { db, students } = await setup(5);
+    const lesson = lessons(db);
+    const m = (await catalog(db).allModules())[0];
+    const reading = (await lesson.add(m.id, { title: "Reading only", body: "" }))!;
+    await lesson.publish(reading.id);
+    const hidden = (await classProgress(db)).subjects[0].lessons.find((l) => l.title === "Reading only");
+    expect(hidden).toMatchObject({ figures: null, exercises: [], completion: null });
+    for (const st of students.slice(0, 4)) await lesson.markOpened(st.id, reading.id);
+    expect((await classProgress(db)).subjects[0].lessons.find((l) => l.title === "Reading only")!.completion).toBeNull();
+    await lesson.markOpened(students[4].id, reading.id);
+    const p = await classProgress(db);
+    expect(p.subjects[0].lessons.find((l) => l.title === "Reading only")).toMatchObject({ figures: null, exercises: [], completion: 100 });
+    expect(p.subjects[0].lessonsCompleted).toBe(50);
+  });
+  it("lists as struggling only items whose average Score is below the threshold", async () => {
+    const { db, x, e, students } = await setup(5);
+    for (const st of students) await x.submit(st.id, e.id, { choice: "0" });
+    const p = await classProgress(db);
+    expect(p.subjects[0].lessons[0].exercises[0].figures?.averageScore).toBe(100);
+    expect(p.struggling).toEqual([]);
+    expect(p.weakest).toEqual([]);
+    expect(STRUGGLING_BELOW).toBeGreaterThan(0);
+  });
+  it("compares the average Score with the period before, and gives a trend of overall completion", async () => {
+    const { db, x, e, students } = await setup(5);
+    for (const st of students) await x.submit(st.id, e.id, { choice: "1" });
+    await db.query("UPDATE attempts SET at = now() - interval '45 days'");
+    for (const st of students) await x.submit(st.id, e.id, { choice: "0" });
+    const month = await classProgress(db, { period: "month" });
+    expect(month.totals.averageScore).toBe(100);
+    expect(month.scoreChange).toBe(100);
+    expect(month.completionTrend).toEqual([null, null, null, null, 100, 100]);
+    const all = await classProgress(db, { period: "all" });
+    expect(all.scoreChange).toBe(100);
+    expect(all.completionTrend.at(-1)).toBe(all.totals.overallCompletion);
+    const fresh = await setup(5);
+    for (const st of fresh.students) await fresh.x.submit(st.id, fresh.e.id, { choice: "0" });
+    expect((await classProgress(fresh.db, { period: "month" })).scoreChange).toBeNull();
   });
 });

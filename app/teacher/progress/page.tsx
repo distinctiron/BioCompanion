@@ -4,9 +4,23 @@ import { requireRole } from "@/ui/access";
 import { app } from "@/app-context";
 import { labels } from "@/i18n/server";
 import { catalog } from "@/catalog";
-import { classProgress, PERIODS, type Figures, type Period } from "@/class-progress";
+import { classProgress, PERIODS, STRUGGLING_BELOW, type Figures, type LessonRow, type Period } from "@/class-progress";
 
 const pct = (n: number | null) => (n === null ? "–" : `${n}%`);
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}%`;
+
+/** A small line of overall completion over the last periods; the points that are hidden leave gaps. */
+function Sparkline({ points, label }: { points: (number | null)[]; label: string }) {
+  const shown = points.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v !== null);
+  if (shown.length < 2) return null;
+  const x = (i: number) => (i * 100) / (points.length - 1);
+  const y = (v: number) => 22 - (v * 20) / 100;
+  return (
+    <svg className="sparkline" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label={`${label}: ${points.map(pct).join(", ")}`}>
+      <polyline points={shown.map((p) => `${x(p.i)},${y(p.v)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
 
 /** ClassProgress: class-wide averages per Subject, Lesson and Exercise, and where the Class struggles. Never per Student. */
 export default async function ClassProgressPage({ searchParams }: { searchParams: Promise<{ subject?: string; period?: string }> }) {
@@ -19,7 +33,9 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
   const subjectId = all.some((s) => s.id === chosen) ? chosen : undefined;
   const period: Period = PERIODS.find((p) => p === query.period) ?? "all";
   const periodLabel = { week: t.periodThisWeek, month: t.periodThisMonth, all: t.periodAllTime };
-  const { totals, subjects, struggling, weakest } = await classProgress(db, { subjectId, period });
+  const { totals, scoreChange, completionTrend, subjects, struggling, weakest } = await classProgress(db, { subjectId, period });
+  const versus = { week: t.vsLastWeek, month: t.vsLastMonth, all: t.vsMonthAgo }[period];
+  const below = (text: string) => text.replace("{n}", String(STRUGGLING_BELOW));
   const cells = (f: Figures | null) =>
     f ? (
       <>
@@ -30,6 +46,18 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
       </>
     ) : (
       <td colSpan={4} className="muted">{t.figuresHidden}</td>
+    );
+  // A Lesson with no Exercises has no Score, share right or retries: only whether it was opened.
+  const lessonCells = (l: LessonRow) =>
+    l.exercises.length ? cells(l.figures) : l.completion === null ? (
+      <td colSpan={4} className="muted">{t.figuresHidden}</td>
+    ) : (
+      <>
+        <td data-label={t.avgScore} className="muted">{t.notApplicable}</td>
+        <td data-label={t.shareRight} className="muted">{t.notApplicable}</td>
+        <td data-label={t.avgCompletion}>{l.completion}%</td>
+        <td data-label={t.avgRetries} className="muted">{t.notApplicable}</td>
+      </>
     );
   return (
     <Shell person={me} active="/teacher/progress">
@@ -53,8 +81,8 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
       </div>
       <p className="muted intro">{t.classProgressIntro}</p>
       <div className="stats four" role="group" aria-label={t.classProgress}>
-        <div className="tile"><span className="muted">{t.classAverageScore}</span><strong className="stat">{pct(totals.averageScore)}</strong></div>
-        <div className="tile"><span className="muted">{t.overallCompletion}</span><strong className="stat">{pct(totals.overallCompletion)}</strong></div>
+        <div className="tile"><span className="muted">{t.classAverageScore}</span><strong className="stat">{pct(totals.averageScore)}</strong>{scoreChange !== null && <span className="muted">{signed(scoreChange)} {versus}</span>}</div>
+        <div className="tile"><span className="muted">{t.overallCompletion}</span><strong className="stat">{pct(totals.overallCompletion)}</strong><Sparkline points={completionTrend} label={t.completionTrend} /></div>
         <div className="tile"><span className="muted">{t.lessonsCompleted}</span><strong className="stat">{pct(totals.lessonsCompleted)}</strong><span className="muted">{t.classWideShare}</span></div>
         <div className="tile"><span className="muted">{t.exercisesCompleted}</span><strong className="stat">{pct(totals.exercisesCompleted)}</strong><span className="muted">{t.classWideShare}</span></div>
       </div>
@@ -75,7 +103,8 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
       <div className="two-up">
         <section className="panel" aria-label={t.whereClassStruggles}>
           <h2>{t.whereClassStruggles}</h2>
-          {struggling.length === 0 ? <p className="muted">{t.noStruggleYet}</p> : (
+          <p className="muted">{below(struggling.length === 0 ? t.noStruggleYet : t.strugglingHint)}</p>
+          {struggling.length > 0 && (
             <div className="table-wrap">
               <table className="table figures">
                 <thead><tr><th scope="col">{t.exercise}</th><th scope="col">{t.colSubjectModule}</th><th scope="col">{t.avgScore}</th><th scope="col">{t.avgRetries}</th></tr></thead>
@@ -95,7 +124,7 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
         </section>
         <section className="panel" aria-label={t.weakestTopics}>
           <h2>{t.weakestTopics}</h2>
-          {weakest.length === 0 ? <p className="muted">{t.noWeakestYet}</p> : (
+          {weakest.length === 0 ? <p className="muted">{below(t.noWeakestYet)}</p> : (
             <ul className="plain-list">
               {weakest.map((w) => <li key={w.id}><span>{w.title} <span className="muted">{w.subject}</span></span><strong>{w.averageScore}%</strong></li>)}
             </ul>
@@ -114,7 +143,7 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
                 <tr><th scope="row">{s.title}</th>{cells(s.figures)}</tr>
                 {s.lessons.map((l) => (
                   <Fragment key={l.id}>
-                    <tr><th scope="row">{t.lessonWord}: {l.title}</th>{cells(l.figures)}</tr>
+                    <tr><th scope="row">{t.lessonWord}: {l.title}{l.exercises.length === 0 && <span className="muted"> · {t.noExercisesInLesson}</span>}</th>{lessonCells(l)}</tr>
                     {l.exercises.map((e) => <tr key={e.id}><td>{e.title}</td>{cells(e.figures)}</tr>)}
                   </Fragment>
                 ))}
