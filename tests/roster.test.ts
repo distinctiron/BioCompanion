@@ -15,7 +15,8 @@ describe("the roster", () => {
     await roster(db).markActive(ada.id);
     const rows = await roster(db).list();
     expect(rows.map((r) => r.name)).toEqual(["Ada", "Bo"]);
-    expect(Object.keys(rows[0]).sort()).toEqual(["joinedAt", "lastActiveAt", "name"]);
+    expect(Object.keys(rows[0]).sort()).toEqual(["id", "joinedAt", "lastActiveAt", "name"]);
+    expect(rows[0].id).toBe(ada.id);
     expect(rows[0].lastActiveAt).toBeInstanceOf(Date);
     expect(rows[1].lastActiveAt).toBeNull();
     expect(await roster(db).list("bo")).toHaveLength(1);

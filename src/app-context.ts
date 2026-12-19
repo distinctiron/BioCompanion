@@ -1,9 +1,9 @@
-import { roster } from "./roster";
 import { cookies } from "next/headers";
 import { readSettings, inFactory, type Settings } from "./settings";
 import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
 import { people, type Person, type Role } from "./people";
+import { roster } from "./roster";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
 
 /** What every request stands on: the settings, the database and the outside services. */

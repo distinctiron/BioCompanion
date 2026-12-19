@@ -17,7 +17,7 @@ export default async function ClassRosterPage({ searchParams }: { searchParams: 
   return (
     <Shell person={me} active="/teacher/roster">
       <div className="page-head">
-        <h1>{t.rosterHeading}</h1>
+        <h1>{t.classRoster}</h1>
         <span className="spacer" />
         <Link className="btn primary" href="/teacher/class/invite">{t.inviteMore}</Link>
       </div>
@@ -35,8 +35,8 @@ export default async function ClassRosterPage({ searchParams }: { searchParams: 
                 <tr><th>{t.name}</th><th>{t.joined}</th><th>{t.lastActive}</th></tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i}>
+                {rows.map((r) => (
+                  <tr key={r.id}>
                     <td>{r.name}</td>
                     <td>{day(r.joinedAt, lang)}</td>
                     <td>{r.lastActiveAt ? day(r.lastActiveAt, lang) : t.notActiveYet}</td>
