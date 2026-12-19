@@ -20,11 +20,12 @@ export function isHttps(req: Request): boolean {
 }
 
 /**
- * The Set-Cookie for a session. Inside the factory's frame (framed) over HTTPS it is
- * SameSite=None; Secure; Partitioned so signing in holds in a frame on another site.
+ * A Set-Cookie the app sets. Inside the factory's frame (framed) over HTTPS it is
+ * SameSite=None; Secure; Partitioned so it holds in a frame on another site; otherwise
+ * SameSite=Lax, and Secure over HTTPS.
  */
-export function sessionCookieHeader(value: string, opts: { https: boolean; framed: boolean; maxAge?: number }): string {
-  const parts = [`${SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly", `Max-Age=${opts.maxAge ?? THIRTY_DAYS}`];
+export function cookieHeader(name: string, value: string, opts: { path: string; maxAge: number; https: boolean; framed: boolean }): string {
+  const parts = [`${name}=${value}`, `Path=${opts.path}`, "HttpOnly", `Max-Age=${opts.maxAge}`];
   if (opts.framed && opts.https) parts.push("SameSite=None", "Secure", "Partitioned");
   else {
     parts.push("SameSite=Lax");
@@ -33,3 +34,7 @@ export function sessionCookieHeader(value: string, opts: { https: boolean; frame
   return parts.join("; ");
 }
 
+/** The Set-Cookie for a session (see cookieHeader for when it holds in a frame). */
+export function sessionCookieHeader(value: string, opts: { https: boolean; framed: boolean; maxAge?: number }): string {
+  return cookieHeader(SESSION_COOKIE, value, { path: "/", maxAge: opts.maxAge ?? THIRTY_DAYS, https: opts.https, framed: opts.framed });
+}
