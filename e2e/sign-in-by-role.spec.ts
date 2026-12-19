@@ -1,0 +1,44 @@
+import { test, expect } from "@playwright/test";
+
+test("a seeded Student signs in and lands on the Catalog, with the student menu and the Assistant apart", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Student");
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  for (const item of ["Catalog", "Progress", "My questions", "My account", "Sign out"]) {
+    await expect(menu.getByRole("link", { name: item }).or(menu.getByRole("button", { name: item }))).toBeVisible();
+  }
+  const assistant = page.getByRole("button", { name: "Assistant" });
+  await expect(assistant).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Assistant" })).toHaveCount(0);
+  // pinned to the bottom of the viewport
+  const box = (await assistant.boundingBox())!;
+  const vh = page.viewportSize()!.height;
+  expect(box.y + box.height).toBeGreaterThan(vh - 80);
+});
+
+test("the seeded Teacher signs in and lands on the catalog editor, with the teacher menu", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Teacher");
+  await expect(page).toHaveURL(/\/teacher\/catalog$/);
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  for (const item of ["Catalog", "Media", "Question queue", "Class progress", "Flagged answers", "Sign out"]) {
+    await expect(menu.getByRole("link", { name: item }).or(menu.getByRole("button", { name: item }))).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Assistant" })).toHaveCount(0);
+});
+
+test("signing out leads back to Login", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Student");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/catalog");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("every page loads the factory's script in check mode", async ({ page, request }) => {
+  await page.goto("/login");
+  await expect(page.locator('body > script[src="/__factory/overlay.js"]')).toHaveCount(1);
+  const res = await request.get("/__factory/overlay.js");
+  expect(res.headers()["content-type"]).toMatch(/text\/javascript/);
+  expect(res.headers()["x-frame-options"]).toBeUndefined();
+});

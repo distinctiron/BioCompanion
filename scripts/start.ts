@@ -1,0 +1,27 @@
+// Starts the app: checks every setting and runs the migrations before it listens on a port.
+import { spawn } from "node:child_process";
+import { readSettings, MissingSettingsError } from "../src/settings";
+import { migrateDatabaseAt } from "../src/db/migrate";
+
+async function main() {
+  let settings;
+  try {
+    settings = readSettings();
+  } catch (e) {
+    if (e instanceof MissingSettingsError) {
+      console.error(e.message);
+      process.exit(1);
+    }
+    throw e;
+  }
+  if (!settings.checkMode) await migrateDatabaseAt(settings.databaseUrl!);
+  const port = process.env.PORT || "3000";
+  const next = spawn("npx", ["next", "start", "-p", port], { stdio: "inherit", env: process.env });
+  next.on("exit", (code) => process.exit(code ?? 0));
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => next.kill(sig));
+}
+
+main().catch((e) => {
+  console.error("Biology Companion could not start:", e instanceof Error ? e.message : e);
+  process.exit(1);
+});

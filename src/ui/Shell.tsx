@@ -1,0 +1,63 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { Person } from "../people";
+import { startPage } from "../app-context";
+import { labels } from "../i18n/server";
+import type { Labels } from "../i18n/labels";
+import { AppBar } from "./AppBar";
+
+type NavItem = { key: keyof Labels; href: string };
+
+const STUDENT_MENU: NavItem[] = [
+  { key: "catalog", href: "/catalog" },
+  { key: "progress", href: "/progress" },
+  { key: "myQuestions", href: "/questions" },
+  { key: "myAccount", href: "/account" },
+];
+const TEACHER_MENU: NavItem[] = [
+  { key: "catalog", href: "/teacher/catalog" },
+  { key: "media", href: "/teacher/media" },
+  { key: "questionQueue", href: "/teacher/questions" },
+  { key: "classProgress", href: "/teacher/progress" },
+  { key: "flaggedAnswers", href: "/teacher/flagged" },
+];
+
+/**
+ * The frame of every signed-in page: the app bar, the left panel with the role's menu and,
+ * on Student pages, the Assistant pinned to the bottom of the viewport, apart from the menu items.
+ */
+export async function Shell({ person, active, children }: { person: Person; active: string; children: ReactNode }) {
+  const { lang, t } = await labels(person);
+  const menu = person.role === "Teacher" ? TEACHER_MENU : STUDENT_MENU;
+  return (
+    <div className="shell">
+      <AppBar lang={lang} person={person} home={startPage(person.role)} />
+      <aside className="sidebar">
+        <nav aria-label={t.menu}>
+          <ul>
+            {menu.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className="nav-item" aria-current={item.href === active ? "page" : undefined}>
+                  {t[item.key]}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <form action="/sign-out" method="post">
+                <button type="submit" className="nav-item">
+                  {t.signOut}
+                </button>
+              </form>
+            </li>
+          </ul>
+        </nav>
+        {person.role === "Student" && (
+          <button type="button" className="assistant-launcher btn primary">
+            {t.assistant}
+          </button>
+        )}
+      </aside>
+      <main className="content">{children}</main>
+    </div>
+  );
+}

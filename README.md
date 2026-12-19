@@ -57,3 +57,10 @@ This repository starts from a plan made with The Factory: roles, flows and pages
 - `AGENTS.md`: how coding agents are to work from the spec
 - `.claude/skills/`: the skills the agents work by
 - `docs/agents/`: where those skills keep tickets, the glossary and decisions
+
+## Running it
+
+- `npm run check:serve`: builds and starts the app in check mode on `$PORT` (3000 when unset): PGlite in memory, seeded people (Teacher Mette Lund, Students Ana Jensen and Oliver Nielsen), emails written to the log, stand-ins for Blob and the AI Gateway.
+- `/__check/sign-in?role=Student|Teacher&next=/path` signs in as the seeded person of that role (check mode only).
+- `npm test`: server tests (vitest), no app needed. `npm run e2e`: Playwright, Chromium, starts the app itself.
+- `npm run migrate`: applies `migrations/*.sql` to `DATABASE_URL`; `npm start` checks every setting and migrates before listening.

@@ -1,0 +1,124 @@
+/*
+ * The look of the whole app. Colours and fonts come only from design/tokens.css;
+ * lines and tints are those colours mixed with transparency.
+ */
+:root {
+  --line: color-mix(in srgb, var(--muted) 22%, transparent);
+  --tint-brand: color-mix(in srgb, var(--brand) 9%, var(--surface));
+  --tint-accent: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --radius: 10px;
+  --sidebar-width: 232px;
+  --appbar-height: 60px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; line-height: 1.2; margin: 0 0 0.5rem; }
+h1 { font-size: 1.75rem; }
+p { margin: 0 0 0.5rem; }
+a { color: var(--brand); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
+.muted { color: var(--muted); }
+.spacer { flex: 1; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  font: inherit; font-weight: 500; border-radius: var(--radius); padding: 0.6rem 1.1rem;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none;
+}
+.btn.small { padding: 0.35rem 0.7rem; font-size: 0.9rem; }
+.btn.block { width: 100%; }
+.btn.primary { background: var(--brand); color: var(--surface); }
+.btn.primary:hover { background: color-mix(in srgb, var(--brand) 88%, var(--text)); }
+.btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+.btn.ghost:hover { background: var(--tint-brand); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.link { color: var(--brand); font-weight: 500; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+/* App bar */
+.appbar {
+  position: sticky; top: 0; z-index: 10; height: var(--appbar-height);
+  display: flex; align-items: center; gap: 0.75rem; padding: 0 1.25rem;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--text); text-decoration: none; font-weight: 600; font-size: 1.1rem; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center;
+  background: var(--tint-brand); color: var(--brand); font-weight: 600; font-size: 0.85rem;
+}
+.lang-picker { position: relative; }
+.lang-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 0.25rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 140px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.lang-menu button { width: 100%; text-align: left; font: inherit; background: none; border: 0; padding: 0.45rem 0.7rem; border-radius: 6px; cursor: pointer; color: var(--text); }
+.lang-menu button:hover, .lang-menu button[aria-checked="true"] { background: var(--tint-brand); }
+
+/* Signed-in shell: app bar, left panel, content */
+.sidebar {
+  position: fixed; top: var(--appbar-height); bottom: 0; left: 0; width: var(--sidebar-width);
+  background: var(--surface); border-right: 1px solid var(--line); padding: 1rem 0.75rem;
+  display: flex; flex-direction: column;
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.nav-item {
+  display: block; width: 100%; text-align: left; font: inherit; color: var(--text); text-decoration: none;
+  padding: 0.55rem 0.75rem; border-radius: 8px; background: none; border: 0; cursor: pointer;
+}
+.nav-item:hover { background: var(--tint-brand); }
+.nav-item[aria-current="page"] { background: var(--tint-brand); color: var(--brand); font-weight: 600; }
+/* The Assistant: pinned to the bottom of the viewport, apart from the menu items. */
+.assistant-launcher { position: fixed; left: 0.75rem; bottom: 1rem; width: calc(var(--sidebar-width) - 1.5rem); z-index: 15; }
+.content { margin-left: var(--sidebar-width); padding: 2rem; max-width: 1100px; }
+.content.narrow { margin: 0 auto; max-width: 560px; padding: 3rem 1.25rem; }
+.page-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+
+/* Cards, forms, alerts */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 2rem; }
+.form { display: grid; gap: 1rem; }
+.field { display: grid; gap: 0.3rem; font-weight: 500; }
+.field input {
+  font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 0.6rem 0.75rem;
+}
+.field input::placeholder { color: var(--muted); }
+.field input:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+.check { display: flex; align-items: center; gap: 0.5rem; }
+.check input { accent-color: var(--brand); width: 1rem; height: 1rem; }
+.alert { border-radius: var(--radius); padding: 0.85rem 1rem; border: 1px solid var(--line); }
+.alert p { margin: 0.15rem 0 0; }
+.alert.info { background: var(--tint-brand); border-color: color-mix(in srgb, var(--brand) 25%, transparent); }
+.alert.warning, .alert.error { background: var(--tint-accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.alert.error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+
+/* Login */
+.login { display: grid; place-items: start center; padding: 3rem 1rem; }
+.login-card { width: 100%; max-width: 420px; }
+.login-head { text-align: center; margin-bottom: 1.5rem; display: grid; justify-items: center; gap: 0.25rem; }
+.login-head h1 { margin-top: 0.5rem; }
+.login .form .link { justify-self: center; }
+
+/* Phone width */
+@media (max-width: 720px) {
+  .appbar { padding: 0 0.75rem; }
+  .brand span { font-size: 1rem; }
+  .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
+  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
+  .nav-item { white-space: nowrap; }
+  .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
+  .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
+  .login { padding: 1.5rem 0.75rem; }
+  .card { padding: 1.25rem; }
+}

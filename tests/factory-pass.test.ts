@@ -1,0 +1,60 @@
+import { createHmac } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { factoryPass } from "@/factory/pass";
+import { currentPerson, resetApp } from "@/app-context";
+
+const KEY = "pass-key-for-tests";
+function makePass(payload: object, key = KEY) {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${body}.${createHmac("sha256", key).update(body).digest("base64url")}`;
+}
+const inAnHour = () => Math.floor(Date.now() / 1000) + 3600;
+function env(e: Record<string, string>) {
+  delete process.env.FACTORY_PASS_KEY;
+  Object.assign(process.env, { FACTORY_CHECK: "1" }, e);
+  resetApp();
+}
+afterEach(() => {
+  delete process.env.FACTORY_PASS_KEY;
+  delete process.env.FACTORY_CHECK;
+  resetApp();
+});
+const get = (pass: string, next = "/catalog") =>
+  factoryPass(new Request(`https://preview.example/__factory/pass?pass=${encodeURIComponent(pass)}&next=${encodeURIComponent(next)}`));
+
+describe("factory pass", () => {
+  it("without FACTORY_PASS_KEY the path answers 404", async () => {
+    env({});
+    const res = await get(makePass({ email: "p@x.dk", name: "P", role: "Teacher", exp: inAnHour() }));
+    expect(res.status).toBe(404);
+  });
+
+  it("a pass with a bad signature answers 403", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    expect((await get(makePass({ email: "p@x.dk", name: "P", role: "Teacher", exp: inAnHour() }, "other"))).status).toBe(403);
+    expect((await get("garbage")).status).toBe(403);
+  });
+
+  it("a pass that has run out answers 403", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    const res = await get(makePass({ email: "p@x.dk", name: "P", role: "Student", exp: Math.floor(Date.now() / 1000) - 5 }));
+    expect(res.status).toBe(403);
+  });
+
+  it("a good pass signs in the person with that email, made when missing, in that role", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    const res = await get(makePass({ email: "new.person@x.dk", name: "New Person", role: "Teacher", exp: inAnHour() }), "/teacher/catalog");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("https://preview.example/teacher/catalog");
+    const cookie = res.headers.get("set-cookie")!;
+    expect(cookie).toMatch(/SameSite=None; Secure; Partitioned/);
+    const me = await currentPerson(new Request("https://preview.example/", { headers: { cookie: cookie.split(";")[0] } }));
+    expect(me).toMatchObject({ email: "new.person@x.dk", name: "New Person", role: "Teacher" });
+  });
+
+  it("only sends to a path on the app", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    const res = await get(makePass({ email: "s@x.dk", name: "S", role: "Student", exp: inAnHour() }), "https://evil.example/");
+    expect(new URL(res.headers.get("location")!).host).toBe("preview.example");
+  });
+});
