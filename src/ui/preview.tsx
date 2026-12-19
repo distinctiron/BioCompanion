@@ -1,0 +1,36 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { Labels } from "../i18n/labels";
+
+/** Where a Student page leads, kept in Preview when the Teacher is previewing. The one place `?preview=1` is spelled. */
+export function previewHref(path: string, preview: boolean): string {
+  return preview ? `${path}${path.includes("?") ? "&" : "?"}preview=1` : path;
+}
+
+/** The Shell nav item a Student page lights up: Preview belongs to the Teacher's Catalog. */
+export function activeNav(preview: boolean): string {
+  return preview ? "/teacher/catalog" : "/catalog";
+}
+
+type T = Labels;
+
+/** The breadcrumb of the Lesson and Exercise pages: Catalog / Subject for a Student, back to the editor in Preview. */
+export function Crumbs({ preview, subject, t, trail }: { preview: boolean; subject: { id: string; title: string }; t: T; trail: ReactNode }) {
+  return (
+    <nav aria-label={t.breadcrumb} className="crumbs">
+      {preview ? <Link href={`/teacher/catalog/${subject.id}`} className="link">{t.backToEditor}</Link> : <><Link href="/catalog" className="link">{t.catalog}</Link> <span className="muted">/ </span>
+        <Link href={`/catalog/${subject.id}`} className="link">{subject.title}</Link></>}
+      {trail}
+    </nav>
+  );
+}
+
+/** The banner Preview shows, or nothing. */
+export function PreviewBanner({ preview, t }: { preview: boolean; t: T }) {
+  return preview ? <p role="status" className="alert info">{t.previewBanner}</p> : null;
+}
+
+/** The badge at the head of the page: "Preview", or the Student's progress. */
+export function StatusBadge({ preview, done, pending, t }: { preview: boolean; done: boolean; pending: string; t: T }) {
+  return preview ? <span className="badge info">{t.preview}</span> : <span className={`badge ${done ? "ok" : "warn"}`}>{done ? t.done : pending}</span>;
+}

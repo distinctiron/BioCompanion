@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { studentOrPreview } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { app } from "@/app-context";
-import { exercises } from "@/exercises";
+import { exerciseView } from "@/ui/preview-view";
+import { Crumbs, PreviewBanner, StatusBadge, activeNav, previewHref } from "@/ui/preview";
 
 /**
  * Exercise: a Published Exercise a Student answers. The page is given the question and the option
@@ -15,27 +15,19 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   const { me, preview } = await studentOrPreview(sp.preview);
   const { t } = await labels(me);
   const { id, exerciseId } = await params;
-  const x = exercises((await app()).db);
-  // Preview: the working copy, scored on the spot from the answer in the address; nothing is saved.
-  const tried = preview ? await x.preview(exerciseId, sp.choice === undefined ? undefined : { choice: sp.choice }) : undefined;
-  const view = preview ? tried?.view : await x.forStudent(exerciseId);
-  if (!view || view.subject.id !== id) notFound();
-  const choose = preview ? tried?.result === "no-answer" : sp.choose;
-  const { exercise, subject, module, lesson } = view;
-  const result = preview ? (tried?.result === "no-answer" ? undefined : tried?.result) : await x.latest(me.id, exerciseId);
+  const view = await exerciseView(me.id, preview, id, exerciseId, sp);
+  if (!view) notFound();
+  const { exercise, subject, module, lesson, result, choose } = view;
   return (
-    <Shell person={me} active={preview ? "/teacher/catalog" : "/catalog"}>
-      <nav aria-label={t.breadcrumb} className="crumbs">
-        {preview ? <Link href={`/teacher/catalog/${subject.id}`} className="link">{t.backToEditor}</Link> : <><Link href="/catalog" className="link">{t.catalog}</Link> <span className="muted">/ </span>
-        <Link href={`/catalog/${subject.id}`} className="link">{subject.title}</Link></>}
-        {lesson && <> <span className="muted">/ </span><Link href={`/catalog/${subject.id}/lessons/${lesson.id}${preview ? "?preview=1" : ""}`} className="link">{lesson.title}</Link></>}
-        <span className="muted"> / {exercise.title}</span>
-      </nav>
-      {preview && <p role="status" className="alert info">{t.previewBanner}</p>}
+    <Shell person={me} active={activeNav(preview)}>
+      <Crumbs preview={preview} subject={subject} t={t} trail={<>
+        {lesson && <> <span className="muted">/ </span><Link href={previewHref(`/catalog/${subject.id}/lessons/${lesson.id}`, preview)} className="link">{lesson.title}</Link></>}
+        <span className="muted"> / {exercise.title}</span></>} />
+      <PreviewBanner preview={preview} t={t} />
       <div className="page-head">
         <h1>{t.exercise}: {exercise.title}</h1>
         <span className="spacer" />
-        {preview ? <span className="badge info">{t.preview}</span> : <span className={`badge ${result ? "ok" : "warn"}`}>{result ? t.done : t.notStarted}</span>}
+        <StatusBadge preview={preview} done={!!result} pending={t.notStarted} t={t} />
       </div>
       <p><span className="badge info">{t.inModule} {module.name}{lesson ? ` · ${t.inLesson} ${lesson.title}` : ""}</span></p>
       {exercise.instructions && <p className="prose">{exercise.instructions}</p>}

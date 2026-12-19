@@ -23,6 +23,7 @@ export default async function CatalogEditorPage() {
               <Link href={`/teacher/catalog/${s.id}`} className="link">{s.title}</Link>
               <span className="muted">{s.level}</span>
               <span className={`badge ${s.status === "published" ? "ok" : "warn"}`}>{s.status === "published" ? t.published : t.draft}</span>
+              <Link href={`/teacher/catalog/${s.id}`} className="btn ghost small" aria-label={`${t.lessons}: ${s.title}`}>{t.lessons} · {t.preview}</Link>
             </li>
           ))}
         </ul>

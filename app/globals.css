@@ -130,6 +130,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
   .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
   .nav-item { white-space: nowrap; }
+  .sidebar ul { padding-right: 2.5rem; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
   .login { padding: 1.5rem 0.75rem; }

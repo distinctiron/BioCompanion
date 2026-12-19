@@ -1,0 +1,35 @@
+import "server-only";
+import { app } from "../app-context";
+import { lessons as lessonStore } from "../lessons";
+import { exercises as exerciseStore } from "../exercises";
+import { studentProgress } from "../progress";
+
+/** What the Lesson page shows: the Student's reading and progress, or the Teacher's Preview with its working-copy Exercises. */
+export async function lessonView(meId: string, preview: boolean, subjectId: string, lessonId: string) {
+  const db = (await app()).db;
+  const store = lessonStore(db);
+  const opened = preview ? await store.preview(subjectId, lessonId) : await store.openForStudent(meId, subjectId, lessonId);
+  if (!opened) return undefined;
+  const { subject, lesson } = opened;
+  const progress = preview ? undefined : (await studentProgress(db, meId)).find((p) => p.subject.id === subjectId)?.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId);
+  const previewExercises = preview ? (await exerciseStore(db).byModule(subjectId)).get(lesson.module_id)?.filter((e) => e.lesson_id === lessonId) ?? [] : [];
+  return { subject, lesson, progress, previewExercises };
+}
+
+/** What the Exercise page shows. In Preview the working copy is scored on the spot from the answer in the address, saved nowhere. */
+export async function exerciseView(meId: string, preview: boolean, subjectId: string, exerciseId: string, sp: { choose?: string; choice?: string }) {
+  const x = exerciseStore((await app()).db);
+  let view, result, choose: boolean | string | undefined;
+  if (preview) {
+    const tried = await x.preview(exerciseId, sp.choice === undefined ? undefined : { choice: sp.choice });
+    view = tried?.view;
+    choose = tried?.result === "no-answer";
+    result = tried?.result === "no-answer" ? undefined : tried?.result;
+  } else {
+    view = await x.forStudent(exerciseId);
+    choose = sp.choose;
+    result = view ? await x.latest(meId, exerciseId) : undefined;
+  }
+  if (!view || view.subject.id !== subjectId) return undefined;
+  return { ...view, result, choose };
+}
