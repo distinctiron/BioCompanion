@@ -1,6 +1,6 @@
 import { newId, type Database } from "./db/database";
 import { sealSigned, openSigned } from "./signed";
-import type { MediaStore } from "./services";
+import type { MediaStore, UploadTarget } from "./services";
 
 export type Kind = "model" | "image" | "video";
 export type Visualization = { id: string; title: string; kind: Kind; content_type: string; size: number };
@@ -22,28 +22,79 @@ function startsWith(d: Uint8Array, magic: number[]) {
   return d.length >= magic.length && magic.every((b, i) => d[i] === b);
 }
 
-export type UploadResult = { ok: true; id: string } | { ok: false; problem: "title" | "type" | "contents" | "size" };
+export type UploadResult = { ok: true; id: string } | { ok: false; problem: "title" | "type" | "contents" | "size" | "file" };
+/** What the browser needs to send a file: where, as what, and the ticket that names it when it is done. */
+export type StartedUpload = { ok: true; ticket: string; pathname: string; contentType: string; target: UploadTarget };
+export type StartResult = StartedUpload | { ok: false; problem: "title" | "type" | "size" };
+/** How long the browser has to send a file once the app let it. */
+const TICKET_LIFETIME_MS = 60 * 60_000;
+type Ticket = { id: string; key: string; title: string; ext: string; size: number };
 
 /**
  * The shared Visualization library: what the Teacher uploads (checked by contents, not by name),
  * where each is placed in Lessons, what Students may see, and links that stop working after 15 minutes.
- * The files themselves are in the MediaStore.
+ * The files themselves are in the MediaStore. A file goes there from the browser directly
+ * (startUpload, then the browser sends it, then finishUpload checks what arrived), so its size
+ * is not bound by what a request to the app may carry.
  */
 export function media(db: Database, store: MediaStore, secret: string, now: () => number = () => Date.now()) {
   const cols = "v.id, v.title, v.kind, v.content_type, v.size::int AS size";
+  const openTicket = (ticket: string): Ticket | undefined => {
+    const p = openSigned(ticket, secret, now());
+    if (p?.use !== "upload" || typeof p.id !== "string" || typeof p.key !== "string" || typeof p.ext !== "string" || !TYPES[p.ext]) return undefined;
+    return p as unknown as Ticket;
+  };
   const api = {
     isId: (id: string) => ID.test(id),
-    async upload(p: { title: string; filename: string; data: Uint8Array }): Promise<UploadResult> {
+    /** Lets the browser send a file of `size` bytes named `filename`, or says why not. */
+    async startUpload(p: { title: string; filename: string; size: number }): Promise<StartResult> {
       const title = p.title.trim();
       if (!title) return { ok: false, problem: "title" };
-      const t = TYPES[(p.filename.split(".").pop() ?? "").toLowerCase()];
-      if (!t) return { ok: false, problem: "type" };
-      if (p.data.length > MAX_BYTES) return { ok: false, problem: "size" };
-      if (!t.is(p.data)) return { ok: false, problem: "contents" };
+      const ext = (p.filename.split(".").pop() ?? "").toLowerCase();
+      const t = TYPES[ext];
+      if (!t || !p.filename.includes(".")) return { ok: false, problem: "type" };
+      if (!(p.size <= MAX_BYTES)) return { ok: false, problem: "size" };
       const id = newId();
-      const { key } = await store.put(`visualizations/${id}`, p.data, t.contentType);
-      await db.query("INSERT INTO visualizations (id, title, kind, content_type, storage_key, size) VALUES ($1, $2, $3, $4, $5, $6)", [id, title, t.kind, t.contentType, key, p.data.length]);
-      return { ok: true, id };
+      const key = `visualizations/${id}.${ext}`;
+      const exp = now() + TICKET_LIFETIME_MS;
+      const target = await store.uploadTarget(key, t.contentType, Math.min(Math.max(p.size, 1), MAX_BYTES), exp);
+      const ticket = sealSigned({ use: "upload", exp: Math.floor(exp / 1000), id, key, title, ext, size: p.size }, secret);
+      return { ok: true, ticket, pathname: key, contentType: t.contentType, target };
+    },
+    /** The stand-in's receiving end: takes the file for a ticket, when the store asks for files through the app. */
+    async receive(ticket: string, data: Uint8Array): Promise<boolean> {
+      const tk = openTicket(ticket);
+      if (!tk || data.length > tk.size || data.length > MAX_BYTES) return false;
+      const contentType = TYPES[tk.ext].contentType;
+      if ((await store.uploadTarget(tk.key, contentType, MAX_BYTES)).via !== "app") return false;
+      await store.put(tk.key, data, contentType);
+      return true;
+    },
+    /** Records the file a ticket names once it is in the store, if it is no larger than 200 MB and its contents match its name; else removes it. */
+    async finishUpload(ticket: string): Promise<UploadResult> {
+      const tk = openTicket(ticket);
+      if (!tk) return { ok: false, problem: "file" };
+      if ((await db.query("SELECT 1 FROM visualizations WHERE id = $1", [tk.id])).length) return { ok: true, id: tk.id };
+      const t = TYPES[tk.ext];
+      const stored = await store.head(tk.key, 16);
+      if (!stored) return { ok: false, problem: "file" };
+      const problem = stored.size > MAX_BYTES ? "size" : !t.is(stored.start) ? "contents" : undefined;
+      if (problem) {
+        await store.remove(tk.key);
+        return { ok: false, problem };
+      }
+      await db.query(
+        "INSERT INTO visualizations (id, title, kind, content_type, storage_key, size) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+        [tk.id, tk.title, t.kind, t.contentType, tk.key, stored.size],
+      );
+      return { ok: true, id: tk.id };
+    },
+    /** A file the server already holds (check mode's seed): started, stored and finished in one go. */
+    async upload(p: { title: string; filename: string; data: Uint8Array }): Promise<UploadResult> {
+      const started = await api.startUpload({ title: p.title, filename: p.filename, size: p.data.length });
+      if (!started.ok) return started;
+      await store.put(started.pathname, p.data, started.contentType);
+      return api.finishUpload(started.ticket);
     },
     /** Every Visualization, newest first, with the Lessons it is placed in; search matches the title. */
     async library(search = ""): Promise<LibraryEntry[]> {
@@ -143,13 +194,13 @@ export function media(db: Database, store: MediaStore, secret: string, now: () =
     },
     /** A link that works for 15 minutes: the path and the token that proves it was issued by the app. */
     async link(id: string) {
-      const token = sealSigned({ exp: Math.floor((now() + LINK_LIFETIME_MS) / 1000), id }, secret);
+      const token = sealSigned({ use: "link", exp: Math.floor((now() + LINK_LIFETIME_MS) / 1000), id }, secret);
       return { id, token, url: `/media/${id}?t=${token}` };
     },
     /** The file, when the token was issued for this id by this app and has not run out. */
     async open(id: string, token: string | undefined): Promise<{ data: Uint8Array; contentType: string } | undefined> {
       const payload = openSigned(token, secret, now());
-      if (!payload || payload.id !== id || !ID.test(id)) return undefined;
+      if (payload?.use !== "link" || payload.id !== id || !ID.test(id)) return undefined;
       const row = (await db.query<{ storage_key: string; content_type: string }>("SELECT storage_key, content_type FROM visualizations WHERE id = $1", [id]))[0];
       const data = row && (await store.read(row.storage_key));
       return row && data ? { data, contentType: row.content_type } : undefined;

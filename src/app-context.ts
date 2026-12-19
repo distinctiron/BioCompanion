@@ -4,6 +4,7 @@ import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
 import { seedMedia } from "./check/seed-media";
 import { media } from "./media";
+import { checkNow } from "./check/clock";
 import { people, type Person, type Role } from "./people";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
 
@@ -83,5 +84,5 @@ export const notFound = () => new Response("Not found", { status: 404 });
 /** The Visualization library over this app's database and media store. */
 export async function library() {
   const { db, services, settings } = await app();
-  return media(db, services.media, settings.sessionSecret);
+  return media(db, services.media, settings.sessionSecret, settings.checkMode ? checkNow : undefined);
 }

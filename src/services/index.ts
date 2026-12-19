@@ -8,8 +8,18 @@ export type Email = { to: string; subject: string; text: string };
 export interface Mailer {
   send(email: Email): Promise<void>;
 }
+/**
+ * Where the browser sends a file: straight to Blob with a client token (so no request body
+ * passes through a Vercel Function, whose limit is 4.5 MB), or to this app (the stand-in).
+ */
+export type UploadTarget = { via: "blob"; clientToken: string } | { via: "app" };
 export interface MediaStore {
+  /** Lets the browser store one file of this type and at most `maxBytes` under `key`, until `validUntil` (ms). */
+  uploadTarget(key: string, contentType: string, maxBytes: number, validUntil?: number): Promise<UploadTarget>;
+  /** Stores a file under exactly `key`. */
   put(key: string, data: Uint8Array, contentType: string): Promise<{ key: string }>;
+  /** A stored file's size and its first `bytes` bytes, without reading the rest. */
+  head(key: string, bytes: number): Promise<{ size: number; start: Uint8Array } | undefined>;
   read(key: string): Promise<Uint8Array | undefined>;
   remove(key: string): Promise<void>;
 }
@@ -54,10 +64,34 @@ function logMailer(): Mailer {
 // ---- Vercel Blob (private)
 function blobMedia(token: string): MediaStore {
   return {
+    async uploadTarget(key, contentType, maxBytes, validUntil = Date.now() + 60 * 60_000) {
+      const { generateClientTokenFromReadWriteToken } = await import("@vercel/blob/client");
+      const clientToken = await generateClientTokenFromReadWriteToken({
+        token, pathname: key, allowedContentTypes: [contentType], maximumSizeInBytes: maxBytes, validUntil, addRandomSuffix: false, allowOverwrite: false,
+      });
+      return { via: "blob", clientToken };
+    },
     async put(key, data, contentType) {
       const { put } = await import("@vercel/blob");
-      const blob = await put(key, Buffer.from(data), { access: "private", contentType, token, addRandomSuffix: true });
+      const blob = await put(key, Buffer.from(data), { access: "private", contentType, token, addRandomSuffix: false });
       return { key: blob.pathname };
+    },
+    async head(key, bytes) {
+      const { get } = await import("@vercel/blob");
+      const found = await get(key, { access: "private", token });
+      if (!found || !found.stream) return undefined;
+      const reader = found.stream.getReader();
+      const parts: Uint8Array[] = [];
+      let have = 0;
+      while (have < bytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        have += value.length;
+      }
+      await reader.cancel();
+      const start = new Uint8Array(Buffer.concat(parts).subarray(0, bytes));
+      return { size: found.blob.size ?? have, start };
     },
     async read(key) {
       const { get } = await import("@vercel/blob");
@@ -74,9 +108,16 @@ function blobMedia(token: string): MediaStore {
 function memoryMedia(): MediaStore {
   const files = new Map<string, Uint8Array>();
   return {
+    async uploadTarget() {
+      return { via: "app" };
+    },
     async put(key, data) {
       files.set(key, data);
       return { key };
+    },
+    async head(key, bytes) {
+      const f = files.get(key);
+      return f && { size: f.length, start: f.subarray(0, bytes) };
     },
     async read(key) {
       return files.get(key);

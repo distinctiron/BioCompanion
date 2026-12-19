@@ -36,8 +36,20 @@ describe("outside services", () => {
     expect(typeof (await s.ai.generate({ system: "You help", prompt: "What is a cell?" }))).toBe("string");
     const stored = await s.media.put("img/leaf.png", new Uint8Array([1, 2, 3]), "image/png");
     expect(await s.media.read(stored.key)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await s.media.head(stored.key, 2)).toEqual({ size: 3, start: new Uint8Array([1, 2]) });
+    expect(await s.media.uploadTarget(stored.key, "image/png", 10)).toEqual({ via: "app" });
     await s.media.remove(stored.key);
     expect(await s.media.read(stored.key)).toBeUndefined();
+    expect(await s.media.head(stored.key, 2)).toBeUndefined();
+  });
+
+  it("outside check mode a file goes from the browser straight to private Blob, with a token for that path, type and size only", async () => {
+    const { getPayloadFromClientToken } = await import("@vercel/blob/client");
+    const target = await outsideServices(live, vi.fn()).media.uploadTarget("visualizations/x.png", "image/png", 200 * 1024 * 1024);
+    expect(target.via).toBe("blob");
+    const payload = getPayloadFromClientToken((target as { clientToken: string }).clientToken);
+    expect(payload).toMatchObject({ pathname: "visualizations/x.png", allowedContentTypes: ["image/png"], maximumSizeInBytes: 200 * 1024 * 1024 });
+    expect(payload.validUntil).toBeGreaterThan(Date.now());
   });
 
   it("outside check mode the AI goes through the gateway with its key", async () => {

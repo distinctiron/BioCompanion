@@ -152,6 +152,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .tile .btn { justify-self: start; }
 .crumbs { margin-bottom: 0.75rem; }
 .accordion { display: grid; gap: 0.5rem; }
+.accordion + h2 { margin-top: 1.5rem; }
 .module { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem 1rem; }
 .module summary { cursor: pointer; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: baseline; }
 .module-body { margin: 0.5rem 0 0; }

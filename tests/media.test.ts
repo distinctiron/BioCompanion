@@ -3,7 +3,7 @@ import { openCheckDatabase } from "@/db/database";
 import { migrate } from "@/db/migrate";
 import { catalog } from "@/catalog";
 import { lessons } from "@/lessons";
-import { media } from "@/media";
+import { media, MAX_BYTES } from "@/media";
 import { outsideServices } from "@/services";
 import { readSettings } from "@/settings";
 
@@ -68,5 +68,87 @@ describe("media", () => {
     expect(await md.open(link.id, link.token)).toBeUndefined();
     expect(await md.open(link.id, link.token + "x")).toBeUndefined();
     expect(await md.open(id.replace(/^./, "0"), link.token)).toBeUndefined();
+  });
+});
+
+describe("uploading straight to the media store", () => {
+  it("refuses a file over 200 MB, of another type or without a title before anything is sent", async () => {
+    const { md } = await setup();
+    expect(await md.startUpload({ title: "Big", filename: "big.mp4", size: MAX_BYTES + 1 })).toEqual({ ok: false, problem: "size" });
+    expect(await md.startUpload({ title: "x", filename: "x.svg", size: 10 })).toEqual({ ok: false, problem: "type" });
+    expect(await md.startUpload({ title: " ", filename: "x.png", size: 10 })).toEqual({ ok: false, problem: "title" });
+    expect(await md.startUpload({ title: "Ok", filename: "ok.mp4", size: MAX_BYTES })).toMatchObject({ ok: true });
+  });
+
+  it("records the file once it is in the store and its contents are what its name says", async () => {
+    const { md } = await setup();
+    const started = await md.startUpload({ title: "Cell", filename: "cell.PNG", size: PNG.length });
+    if (!started.ok) throw new Error("refused");
+    expect(started.target).toEqual({ via: "app" });
+    expect(started.contentType).toBe("image/png");
+    expect(await md.finishUpload(started.ticket)).toEqual({ ok: false, problem: "file" }); // nothing sent yet
+    expect(await md.receive(started.ticket, PNG)).toBe(true);
+    const done = await md.finishUpload(started.ticket);
+    expect(done).toMatchObject({ ok: true });
+    expect((await md.library()).map((v) => [v.title, v.size])).toEqual([["Cell", PNG.length]]);
+    expect(await md.finishUpload(started.ticket)).toMatchObject({ ok: true }); // finishing twice records it once
+    expect(await md.library()).toHaveLength(1);
+  });
+
+  it("refuses and removes a file whose contents are HTML or SVG, or that came out over 200 MB", async () => {
+    const { db } = await setup();
+    const files = new Map<string, Uint8Array>();
+    let reportedSize: number | undefined;
+    const store = {
+      async uploadTarget() { return { via: "app" as const }; },
+      async put(key: string, data: Uint8Array) { files.set(key, data); return { key }; },
+      async head(key: string, n: number) { const f = files.get(key); return f && { size: reportedSize ?? f.length, start: f.subarray(0, n) }; },
+      async read(key: string) { return files.get(key); },
+      async remove(key: string) { files.delete(key); },
+    };
+    const md = media(db, store, "secret");
+    const html = await md.startUpload({ title: "x", filename: "x.png", size: 100 });
+    if (!html.ok) throw new Error("refused");
+    await md.receive(html.ticket, text("<svg xmlns='http://www.w3.org/2000/svg'/>"));
+    expect(await md.finishUpload(html.ticket)).toEqual({ ok: false, problem: "contents" });
+    expect(files.size).toBe(0);
+    const big = await md.startUpload({ title: "y", filename: "y.png", size: 30 });
+    if (!big.ok) throw new Error("refused");
+    await md.receive(big.ticket, PNG);
+    reportedSize = MAX_BYTES + 1;
+    expect(await md.finishUpload(big.ticket)).toEqual({ ok: false, problem: "size" });
+    expect(files.size).toBe(0);
+    expect(await md.library()).toEqual([]);
+  });
+
+  it("takes only tickets it issued, and not after they run out", async () => {
+    let t = 1_000_000;
+    const { md } = await setup(() => t);
+    const started = await md.startUpload({ title: "Cell", filename: "cell.png", size: PNG.length });
+    if (!started.ok) throw new Error("refused");
+    expect(await md.receive(started.ticket + "x", PNG)).toBe(false);
+    expect(await md.receive(started.ticket, new Uint8Array(PNG.length + 1).fill(0x89))).toBe(false); // more than announced
+    t += 2 * 60 * 60_000;
+    expect(await md.receive(started.ticket, PNG)).toBe(false);
+    expect(await md.finishUpload(started.ticket)).toEqual({ ok: false, problem: "file" });
+  });
+});
+
+describe("check mode's seeded Visualization", () => {
+  it("has the same id on every start, so its pages have fixed addresses on every server instance", async () => {
+    const { seedMedia } = await import("@/check/seed-media");
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const db = await openCheckDatabase();
+      const store = outsideServices(readSettings({ FACTORY_CHECK: "1" })).media;
+      await seedMedia(db, store, "secret");
+      const md = media(db, store, "secret");
+      const [viz] = await md.library();
+      expect(viz.title).toBe("Particles crossing a membrane");
+      expect(viz.usedIn).toEqual(["Diffusion"]);
+      ids.push(viz.id);
+    }
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[0]).toMatch(/^00000000-0000-4000-8000-/);
   });
 });

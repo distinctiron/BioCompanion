@@ -1,17 +1,14 @@
-import { library, seeOther } from "@/app-context";
+import { library } from "@/app-context";
 import { teacherOrResponse } from "@/ui/access";
 
-/** POST /api/media: the Teacher uploads a file with a title into the Visualization library. */
+/**
+ * POST /api/media {title, filename, size}: the Teacher asks to add a file to the Visualization
+ * library. The answer says where the browser sends it (straight to the media store) or why not.
+ */
 export async function POST(req: Request) {
   const me = await teacherOrResponse();
   if (me instanceof Response) return me;
-  const form = await req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return seeOther("/teacher/media?problem=file");
-  const result = await (await library()).upload({
-    title: String(form.get("title") ?? ""),
-    filename: file.name,
-    data: new Uint8Array(await file.arrayBuffer()),
-  });
-  return seeOther(result.ok ? "/teacher/media?uploaded=1" : `/teacher/media?problem=${result.problem}`);
+  const body = (await req.json().catch(() => ({}))) as { title?: unknown; filename?: unknown; size?: unknown };
+  const started = await (await library()).startUpload({ title: String(body.title ?? ""), filename: String(body.filename ?? ""), size: Number(body.size) });
+  return Response.json(started);
 }

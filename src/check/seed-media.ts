@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import type { Database } from "../db/database";
+import { withFixedIds, type Database } from "../db/database";
 import type { MediaStore } from "../services";
 import { media } from "../media";
 
@@ -30,8 +30,16 @@ function png(w: number, h: number, rgb: [number, number, number]) {
   return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk("IEND", Buffer.alloc(0))]));
 }
 
-/** Check mode: one picture in the library, placed in the published Diffusion Lesson. */
-export async function seedMedia(db: Database, store: MediaStore, secret: string) {
+/**
+ * Check mode: one picture in the library, placed in the published Diffusion Lesson. Its id is
+ * fixed (taken from far past the ids seed() uses), so its page has the same address on every
+ * server instance.
+ */
+export function seedMedia(db: Database, store: MediaStore, secret: string) {
+  return withFixedIds(() => seedPicture(db, store, secret), 0x1000);
+}
+
+async function seedPicture(db: Database, store: MediaStore, secret: string) {
   const md = media(db, store, secret);
   if ((await md.library()).length > 0) return;
   const up = await md.upload({ title: "Particles crossing a membrane", filename: "particles.png", data: png(320, 180, [46, 125, 91]) });

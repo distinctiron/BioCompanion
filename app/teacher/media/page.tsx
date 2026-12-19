@@ -4,6 +4,7 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { kindLabels } from "@/i18n/labels";
 import { library } from "@/app-context";
+import { UploadForm } from "./UploadForm";
 
 /** MediaUpload: the shared Visualization library, searchable, and the form to add a file to it. */
 export default async function MediaUploadPage({ searchParams }: { searchParams: Promise<{ q?: string; problem?: string; uploaded?: string }> }) {
@@ -13,7 +14,7 @@ export default async function MediaUploadPage({ searchParams }: { searchParams: 
   const items = await (await library()).library(q);
   const kind = kindLabels(t);
   const problems: Record<string, string> = {
-    title: t.uploadProblemTitle, type: t.uploadProblemType, contents: t.uploadProblemContents, size: t.uploadProblemSize, file: t.uploadProblemFile,
+    title: t.uploadProblemTitle, type: t.uploadProblemType, contents: t.uploadProblemContents, size: t.uploadProblemSize, file: t.uploadProblemFile, failed: t.uploadProblemFailed,
   };
   return (
     <Shell person={me} active="/teacher/media">
@@ -40,14 +41,9 @@ export default async function MediaUploadPage({ searchParams }: { searchParams: 
           ))}
         </ul>
       </section>
-      <form className="form panel" action="/api/media" method="post" encType="multipart/form-data" aria-label={t.visualizationFile}>
-        <h2>{t.visualizationFile}</h2>
-        <label className="field">{t.vizTitle}<input name="title" required placeholder="e.g. Animal cell cross-section" /></label>
-        <label className="field">{t.visualizationFile}<input name="file" type="file" accept=".glb,.png,.jpg,.jpeg,.mp4" required /></label>
-        <p className="muted">{t.vizAccepted}</p>
-        <p className="muted">{t.vizNoSimulations}</p>
-        <div><button type="submit" className="btn primary">{t.uploadBtn}</button></div>
-      </form>
+      <UploadForm
+        labels={{ title: t.vizTitle, file: t.visualizationFile, accepted: t.vizAccepted, noSimulations: t.vizNoSimulations, upload: t.uploadBtn, uploading: t.uploading, titlePlaceholder: t.vizTitlePlaceholder }}
+      />
     </Shell>
   );
 }
