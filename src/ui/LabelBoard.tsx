@@ -1,0 +1,57 @@
+"use client";
+import { useRef, useState } from "react";
+
+type Pos = { x: number; y: number } | null;
+
+/**
+ * The Student's "label the diagram": drag each label from the list onto the picture. Where each
+ * one was dropped goes to the server as hidden fields (x0, y0, …); the spots are not here to be read.
+ */
+export function LabelBoard({ url, title, labels, hint, placedText, notPlacedText }: { url: string; title: string; labels: string[]; hint: string; placedText: string; notPlacedText: string }) {
+  const [pos, setPos] = useState<Pos[]>(labels.map(() => null));
+  const [drag, setDrag] = useState<{ i: number; at: { x: number; y: number } } | null>(null);
+  const board = useRef<HTMLDivElement>(null);
+  const toBoard = (e: React.PointerEvent) => {
+    const r = board.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom };
+  };
+  const start = (i: number) => (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y } = toBoard(e);
+    setDrag({ i, at: { x, y } });
+  };
+  const move = (e: React.PointerEvent) => { if (drag) { const { x, y } = toBoard(e); setDrag({ ...drag, at: { x, y } }); } };
+  const end = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const { x, y, inside } = toBoard(e);
+    if (inside) setPos((all) => all.map((p, j) => (j === drag.i ? { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) } : p)));
+    setDrag(null);
+  };
+  const shown = (i: number) => pos[i];
+  return (
+    <div className="label-board">
+      <p className="muted">{hint}</p>
+      <div className="viz-stage"><div className="spot-board" ref={board}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={title} draggable={false} />
+        {labels.map((l, i) => {
+          const p = shown(i);
+          return p && <span key={i} className="chip placed" role="img" aria-label={`${l}: ${placedText}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, opacity: drag?.i === i ? 0.3 : 1 }}
+            onPointerDown={start(i)} onPointerMove={move} onPointerUp={end}>{l}</span>;
+        })}
+        {drag && <span className="chip placed" aria-hidden="true" style={{ left: `${drag.at.x * 100}%`, top: `${drag.at.y * 100}%`, pointerEvents: "none" }}>{labels[drag.i]}</span>}
+      </div></div>
+      <ul className="chips" aria-label="Labels">
+        {labels.map((l, i) => (
+          <li key={i}>
+            {pos[i] ? <span className="muted">{l} · {placedText}</span> : (
+              <span className="chip" role="button" tabIndex={0} aria-label={`${l}: ${notPlacedText}`} onPointerDown={start(i)} onPointerMove={move} onPointerUp={end}>{l}</span>
+            )}
+            <input type="hidden" name={`x${i}`} value={pos[i] ? pos[i]!.x.toFixed(4) : ""} />
+            <input type="hidden" name={`y${i}`} value={pos[i] ? pos[i]!.y.toFixed(4) : ""} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

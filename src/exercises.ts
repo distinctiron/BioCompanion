@@ -1,9 +1,10 @@
 import { newId, type Database } from "./db/database";
+import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 /** The types this app can write and score so far; the others are built by later work. */
-export const BUILT_TYPES: ExerciseType[] = ["multiple-choice"];
+export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "ordering"];
 
 /** The label (in src/i18n/labels.ts) that names each Exercise type. */
 export const TYPE_LABEL_KEY = {
@@ -16,7 +17,7 @@ export const TYPE_LABEL_KEY = {
   simulation: "typeSimulation",
 } as const satisfies Record<ExerciseType, string>;
 /** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
-export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget";
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedQuestions" | "errQuestionIncomplete" | "errNeedSteps" | "errNeedLabels";
 
 export type Option = { text: string; correct: boolean };
 /** What an Exercise says and how it is scored, Answer key included. */
@@ -27,6 +28,7 @@ type Content = {
   prompt: string;
   points: number;
   options: Option[];
+  settings: Settings;
   correct_feedback: string;
   incorrect_feedback: string;
 };
@@ -45,12 +47,13 @@ export type ExerciseValue = {
   prompt: string;
   points: number;
   options: Option[];
+  settings: Settings;
   correctFeedback: string;
   incorrectFeedback: string;
 };
 /** What a Student is given: the question and the option texts, nothing that says which is right. */
 export type StudentExercise = {
-  exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[] };
+  exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[] } & StudentSettings;
   subject: { id: string; title: string };
   module: { id: string; name: string };
   lesson: { id: string; title: string } | null;
@@ -63,8 +66,8 @@ export type ExerciseAudit = { item: string; action: string; at: string };
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The working copy as one value: what a publish stores as the published copy. */
 const COPY = `jsonb_build_object('title', title, 'type', type, 'instructions', instructions, 'prompt', prompt, 'points', points,
-  'options', options, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback)`;
-const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, status,
+  'options', options, 'settings', settings, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback)`;
+const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, correct_feedback, incorrect_feedback, status,
   (status = 'published' AND published IS DISTINCT FROM ${COPY}) AS changed`;
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
@@ -82,25 +85,26 @@ export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: 
   if (!BUILT_TYPES.includes(type)) return { ok: false, error: "errTypeNotBuilt" };
   const prompt = str(raw.prompt);
   if (!prompt) return { ok: false, error: "errNeedPrompt" };
+  const points = Number.parseInt(str(raw.points) || "1", 10);
+  const common = {
+    title,
+    type,
+    instructions: str(raw.instructions),
+    prompt,
+    points: Number.isFinite(points) && points > 0 ? points : 1,
+    correctFeedback: str(raw.correctFeedback),
+    incorrectFeedback: str(raw.incorrectFeedback),
+  };
+  if (type !== "multiple-choice") {
+    const parsed = parseSettings(type, (raw.fields ?? {}) as Fields);
+    return parsed.ok ? { ok: true, value: { ...common, options: [], settings: parsed.settings } } : parsed;
+  }
   const slots = (Array.isArray(raw.options) ? raw.options : []).map(str);
   const marked = str(raw.correct);
   const options = slots.map((text, i) => ({ text, correct: marked === String(i) })).filter((o) => o.text);
   if (options.length < 2) return { ok: false, error: "errNeedTwoOptions" };
   if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "errNeedOneRight" };
-  const points = Number.parseInt(str(raw.points) || "1", 10);
-  return {
-    ok: true,
-    value: {
-      title,
-      type,
-      instructions: str(raw.instructions),
-      prompt,
-      points: Number.isFinite(points) && points > 0 ? points : 1,
-      options,
-      correctFeedback: str(raw.correctFeedback),
-      incorrectFeedback: str(raw.incorrectFeedback),
-    },
-  };
+  return { ok: true, value: { ...common, options, settings: {} } };
 }
 
 /**
@@ -126,9 +130,9 @@ export function exercises(db: Database) {
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
       return (
         await db.query<Exercise>(
-          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11) RETURNING ${COLS}`,
-          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback],
+          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, correct_feedback, incorrect_feedback)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $12::jsonb, $10, $11) RETURNING ${COLS}`,
+          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings)],
         )
       )[0];
     },
@@ -140,9 +144,9 @@ export function exercises(db: Database) {
       if (!ID.test(id)) return undefined;
       return (
         await db.query<Exercise>(
-          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9
+          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9, settings = $10::jsonb
            WHERE id = $1 RETURNING ${COLS}`,
-          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback],
+          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings)],
         )
       )[0];
     },
@@ -221,7 +225,7 @@ export function exercises(db: Database) {
         )
       )[0];
       return {
-        exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text) },
+        exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text), ...studentSettings(e.id, e.type, e.settings ?? {}) },
         subject: { id: ctx.subject_id, title: ctx.subject },
         module: { id: e.module_id, name: ctx.module },
         lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
@@ -232,20 +236,28 @@ export function exercises(db: Database) {
      * score or other field the browser sends is not looked at). "no-answer" when nothing valid was chosen,
      * undefined when the Exercise is not one the Student can open.
      */
-    async submit(personId: string, id: string, answer: { choice?: string; reasoning?: string }): Promise<AttemptResult | "no-answer" | undefined> {
+    async submit(personId: string, id: string, answer: { choice?: string; reasoning?: string; fields?: Record<string, string> }): Promise<AttemptResult | "no-answer" | undefined> {
       const e = await api.openable(id);
       if (!e) return undefined;
-      const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-      if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-      const correct = e.options[chosen].correct;
-      const result: AttemptResult = {
-        score: correct ? 100 : 0,
-        parts: [{ label: e.prompt, correct }],
-        feedback: correct ? e.correct_feedback : e.incorrect_feedback,
-        reasoning: str(answer.reasoning),
-      };
+      let parts: Part[];
+      let given: object;
+      if (e.type === "multiple-choice") {
+        const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
+        if (chosen < 0 || chosen >= e.options.length) return "no-answer";
+        parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
+        given = { choice: chosen };
+      } else {
+        const fields = answer.fields ?? {};
+        const scored = scoreParts(e.id, e.type, e.settings ?? {}, fields);
+        if (scored === "no-answer") return "no-answer";
+        parts = scored;
+        given = fields;
+      }
+      // Each part is worth the same: the score is the share of parts right.
+      const score = Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+      const result: AttemptResult = { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: str(answer.reasoning) };
       await db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7)", [
-        newId(), personId, id, JSON.stringify({ choice: chosen }), result.score, JSON.stringify(result.parts), result.reasoning,
+        newId(), personId, id, JSON.stringify(given), result.score, JSON.stringify(result.parts), result.reasoning,
       ]);
       return result;
     },

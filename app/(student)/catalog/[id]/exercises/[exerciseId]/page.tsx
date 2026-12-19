@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { app } from "@/app-context";
+import { app, library } from "@/app-context";
+import { LabelBoard } from "@/ui/LabelBoard";
 import { exercises } from "@/exercises";
 
 /**
@@ -20,6 +21,9 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   if (!view || view.subject.id !== id) notFound();
   const { exercise, subject, module, lesson } = view;
   const result = await x.latest(me.id, exerciseId);
+  const lib = await library();
+  const picture = exercise.visualizationId ? await lib.get(exercise.visualizationId) : undefined;
+  const pictureUrl = picture?.kind === "image" ? (await lib.link(picture.id)).url : undefined;
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">
@@ -57,12 +61,40 @@ export default async function ExercisePage({ params, searchParams }: { params: P
         </section>
       )}
       <form action={`/api/exercises/${exercise.id}/attempts`} method="post" className="form panel" aria-label={exercise.title}>
-        <fieldset className="choices">
-          <legend><h2>{exercise.prompt}</h2></legend>
-          {exercise.options.map((o, i) => (
-            <label key={i} className="check"><input type="radio" name="choice" value={i} />{o}</label>
-          ))}
-        </fieldset>
+        {exercise.type === "multiple-choice" && (
+          <fieldset className="choices">
+            <legend><h2>{exercise.prompt}</h2></legend>
+            {exercise.options.map((o, i) => (
+              <label key={i} className="check"><input type="radio" name="choice" value={i} />{o}</label>
+            ))}
+          </fieldset>
+        )}
+        {exercise.type !== "multiple-choice" && <h2>{exercise.prompt}</h2>}
+        {exercise.questions?.map((q, i) => (
+          <fieldset key={i} className="choices">
+            <legend><h3>{i + 1}. {q.text}</h3></legend>
+            {(q.format === "true-false" ? [t.trueWord, t.falseWord] : q.choices).map((c, j) => (
+              <label key={j} className="check"><input type="radio" name={`q${i}`} value={j} />{c}</label>
+            ))}
+          </fieldset>
+        ))}
+        {exercise.steps && (
+          <fieldset className="choices">
+            <legend className="muted">{t.stepsHint}</legend>
+            {exercise.steps.map((step, j) => (
+              <div key={j} className="order-row">
+                <span>{step}</span>
+                <select name={`pos${j}`} defaultValue="" aria-label={`${t.stepPosition} ${step}`}>
+                  <option value="">{t.choosePlace}</option>
+                  {exercise.steps!.map((_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
+                </select>
+              </div>
+            ))}
+          </fieldset>
+        )}
+        {exercise.labels && (pictureUrl && picture
+          ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} />
+          : <p role="alert" className="alert warning">{t.imageGone}</p>)}
         {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
         <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>
         <p className="muted">{t.reasoningKept}</p>

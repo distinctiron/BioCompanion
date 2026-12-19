@@ -13,7 +13,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const x = exercises((await app()).db);
   const form = await req.formData();
   const text = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : undefined);
-  const result = await x.submit(me.id, id, { choice: text("choice"), reasoning: text("reasoning") });
+  const fields: Record<string, string> = {};
+  for (const [k, v] of form.entries()) if (typeof v === "string" && k !== "choice" && k !== "reasoning") fields[k] = v;
+  const result = await x.submit(me.id, id, { choice: text("choice"), reasoning: text("reasoning"), fields });
   if (!result) return new Response("Not found", { status: 404 });
   const view = await x.forStudent(id);
   if (!view) return new Response("Not found", { status: 404 });
