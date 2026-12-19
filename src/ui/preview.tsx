@@ -35,6 +35,18 @@ export function StatusBadge({ preview, done, pending, t }: { preview: boolean; d
   return preview ? <span className="badge info">{t.preview}</span> : <span className={`badge ${done ? "ok" : "warn"}`}>{done ? t.done : pending}</span>;
 }
 
+/** The note under a result: Preview says nothing was saved; a Student is told answers are not shown. */
+export function ScoreNote({ preview, t }: { preview: boolean; t: T }) {
+  return <p className="muted">{preview ? t.previewScoreNote : t.answersNotShown}</p>;
+}
+
+/** The links beside an Exercise's submit button: back to the editor in Preview, to progress and the Subject for a Student. */
+export function ExerciseLinks({ preview, subjectId, t }: { preview: boolean; subjectId: string; t: T }) {
+  return preview ? <Link href={`/teacher/catalog/${subjectId}`} className="btn ghost">{t.backToEditor}</Link> : <>
+    <Link href="/progress" className="btn ghost">{t.seeProgress}</Link>
+    <Link href={`/catalog/${subjectId}`} className="btn ghost">{t.backToSubject}</Link></>;
+}
+
 /** CatalogEditor's Preview button for one Lesson or Exercise: an eye icon and "Preview", named for what it opens. */
 export function PreviewLink({ path, label, t, small }: { path: string; label: string; t: T; small?: boolean }) {
   return (

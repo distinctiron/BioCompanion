@@ -6,7 +6,7 @@ import { labels } from "@/i18n/server";
 import { VisualizationView } from "@/ui/VisualizationView";
 import { textBlocks } from "@/lessons";
 import { lessonView } from "@/ui/preview-view";
-import { Crumbs, PreviewBanner, StatusBadge, activeNav, previewHref } from "@/ui/preview";
+import { Crumbs, PreviewBanner, StatusBadge, activeNav } from "@/ui/preview";
 
 /** Lesson: a Published Lesson read as an article. A Draft Lesson is "not found". Opening it counts it as opened. */
 export default async function LessonPage({ params, searchParams }: { params: Promise<{ id: string; lessonId: string }>; searchParams: Promise<{ preview?: string }> }) {
@@ -15,7 +15,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const { id, lessonId } = await params;
   const opened = await lessonView(me.id, preview, id, lessonId);
   if (!opened) notFound();
-  const { subject, lesson, progress, previewExercises, embedded } = opened;
+  const { subject, lesson, progress, exercises, embedded } = opened;
   return (
     <Shell person={me} active={activeNav(preview)}>
       <Crumbs preview={preview} subject={{ id, title: subject.title }} t={t} trail={<span className="muted"> / {lesson.title}</span>} />
@@ -33,30 +33,16 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
           </div>
         ))}
       </article>
-      {progress && progress.exercises.length > 0 && (
+      {exercises.length > 0 && (
         <section className="panel" aria-label={t.lessonsExercises}>
           <h2>{t.lessonsExercises}</h2>
           <ul className="rows" aria-label={t.lessonsExercises}>
-            {progress.exercises.map((e) => (
+            {exercises.map((e) => (
               <li key={e.id} className="row-item">
                 <span>{t.exercise}: {e.title}</span>
                 <span className="spacer" />
-                <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.done} · ${e.score}%` : t.notStarted}</span>
-                <Link href={`/catalog/${id}/exercises/${e.id}`} className="btn primary">{t.startExercise}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {preview && previewExercises.length > 0 && (
-        <section className="panel" aria-label={t.lessonsExercises}>
-          <h2>{t.lessonsExercises}</h2>
-          <ul className="rows" aria-label={t.lessonsExercises}>
-            {previewExercises.map((e) => (
-              <li key={e.id} className="row-item">
-                <span>{t.exercise}: {e.title}</span>
-                <span className="spacer" />
-                <Link href={previewHref(`/catalog/${id}/exercises/${e.id}`, true)} className="btn primary">{t.startExercise}</Link>
+                {e.status && <span className={`badge ${e.status.done ? "ok" : "warn"}`}>{e.status.done ? `${t.done} · ${e.status.score}%` : t.notStarted}</span>}
+                <Link href={e.href} className="btn primary">{t.startExercise}</Link>
               </li>
             ))}
           </ul>

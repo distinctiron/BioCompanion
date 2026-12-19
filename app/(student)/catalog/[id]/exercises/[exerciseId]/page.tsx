@@ -4,7 +4,7 @@ import { Shell } from "@/ui/Shell";
 import { studentOrPreview } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { exerciseView } from "@/ui/preview-view";
-import { Crumbs, PreviewBanner, StatusBadge, activeNav, previewHref } from "@/ui/preview";
+import { Crumbs, ExerciseLinks, PreviewBanner, ScoreNote, StatusBadge, activeNav, previewHref } from "@/ui/preview";
 import { app, library } from "@/app-context";
 import { LabelBoard } from "@/ui/LabelBoard";
 import { cookies } from "next/headers";
@@ -20,7 +20,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   const { id, exerciseId } = await params;
   const view = await exerciseView(me.id, preview, id, exerciseId, sp);
   if (!view) notFound();
-  const { exercise, subject, module, lesson, result, choose } = view;
+  const { exercise, subject, module, lesson, result, choose, form, chosen, asksReasoning } = view;
   const { rephrase } = sp;
   const lib = await library();
   const picture = exercise.visualizationId ? await lib.get(exercise.visualizationId) : undefined;
@@ -64,11 +64,11 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           )}
           {result.feedback && <p>{result.feedback}</p>}
           {result.reasoning && <p className="muted">{t.yourReasoning}: {result.reasoning}</p>}
-          <p className="muted">{preview ? t.previewScoreNote : t.answersNotShown}</p>
+          <ScoreNote preview={preview} t={t} />
         </section>
       )}
-      <form action={preview ? undefined : `/api/exercises/${exercise.id}/attempts`} method={preview ? "get" : "post"} className="form panel" aria-label={exercise.title}>
-        {preview && <input type="hidden" name="preview" value="1" />}
+      <form action={form.action} method={form.method} className="form panel" aria-label={exercise.title}>
+        {form.previewField && <input type="hidden" name="preview" value="1" />}
         {short ? (
           <>
             <h2>{exercise.prompt}</h2>
@@ -82,7 +82,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           <fieldset className="choices">
             <legend><h2>{exercise.prompt}</h2></legend>
             {exercise.options.map((o, i) => (
-              <label key={i} className="check"><input type="radio" name="choice" value={i} {...(preview && sp.choice === String(i) ? { defaultChecked: true } : {})} />{o}</label>
+              <label key={i} className="check"><input type="radio" name="choice" value={i} {...(chosen === String(i) ? { defaultChecked: true } : {})} />{o}</label>
             ))}
           </fieldset>
         )}
@@ -115,13 +115,12 @@ export default async function ExercisePage({ params, searchParams }: { params: P
         {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
           </>
         )}
-        {!preview && <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>}
-        {!preview && <p className="muted">{t.reasoningKept}</p>}
+        {asksReasoning && <>
+          <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>
+          <p className="muted">{t.reasoningKept}</p></>}
         <div className="actions">
           <button type="submit" className="btn primary">{result ? t.tryAgain : t.checkAnswer}</button>
-          {preview ? <Link href={`/teacher/catalog/${subject.id}`} className="btn ghost">{t.backToEditor}</Link> : <>
-            <Link href="/progress" className="btn ghost">{t.seeProgress}</Link>
-            <Link href={`/catalog/${subject.id}`} className="btn ghost">{t.backToSubject}</Link></>}
+          <ExerciseLinks preview={preview} subjectId={subject.id} t={t} />
         </div>
       </form>
     </Shell>
