@@ -4,17 +4,18 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { catalog } from "@/catalog";
+import { formatDateTime } from "@/i18n/format";
 
 /** CatalogEditor for one Subject: its title and Level, its Modules in order, and Publish. */
 export default async function EditSubjectPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireRole("Teacher");
-  const { t } = await labels(me);
+  const { t, lang } = await labels(me);
   const { id } = await params;
   const c = catalog((await app()).db);
   const subject = await c.subject(id);
   if (!subject) notFound();
   const modules = await c.modules(id);
-  const history = (await c.auditLog()).filter((e) => e.action === "publish" && e.item === subject.title);
+  const history = await c.publishHistory(id);
   const published = subject.status === "published";
   return (
     <Shell person={me} active="/teacher/catalog">
@@ -62,7 +63,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
         {history.length === 0 && <p className="muted">{t.nothingPublished}</p>}
         <ul className="rows" aria-label={t.publishHistory}>
           {history.map((e, i) => (
-            <li key={i} className="row-item"><span>{e.item}</span><span className="muted">{new Date(e.at).toISOString().replace("T", " ").slice(0, 16)} UTC</span></li>
+            <li key={i} className="row-item"><span>{e.item}</span><span className="muted">{formatDateTime(e.at, lang)}</span></li>
           ))}
         </ul>
       </section>

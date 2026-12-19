@@ -10,8 +10,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const c = catalog((await app()).db);
   if (!(await c.subject(id))) return new Response("Not found", { status: 404 });
   const form = await req.formData();
-  const name = String(form.get("name") ?? "").trim();
-  if (!name) return new Response("A module needs a name", { status: 400 });
-  await c.addModule(id, { name, summary: String(form.get("summary") ?? "") });
+  const input = c.moduleInput({ name: form.get("name"), summary: form.get("summary") });
+  if (!input) return new Response("A module needs a name", { status: 400 });
+  await c.addModule(id, input);
   return Response.redirect(new URL(`/teacher/catalog/${id}`, req.url), 303);
 }

@@ -10,9 +10,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const c = catalog((await app()).db);
   if (!(await c.subject(id))) return new Response("Not found", { status: 404 });
   const form = await req.formData();
-  const title = String(form.get("title") ?? "").trim();
-  if (!title) return new Response("A subject needs a title", { status: 400 });
-  await c.updateSubject(id, { title, level: String(form.get("level") ?? "") });
+  const input = c.subjectInput({ title: form.get("title"), level: form.get("level") });
+  if (!input) return new Response("A subject needs a title", { status: 400 });
+  await c.updateSubject(id, input);
   return Response.redirect(new URL(`/teacher/catalog/${id}`, req.url), 303);
 }
 

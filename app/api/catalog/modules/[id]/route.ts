@@ -11,6 +11,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const move = form.get("move");
   if (move !== "up" && move !== "down") return new Response("Move up or down", { status: 400 });
   const back = String(form.get("subject") ?? "");
-  await catalog((await app()).db).moveModule(id, move);
-  return Response.redirect(new URL(/^[0-9a-f-]{36}$/i.test(back) ? `/teacher/catalog/${back}` : "/teacher/catalog", req.url), 303);
+  const c = catalog((await app()).db);
+  if (c.isId(id)) await c.moveModule(id, move);
+  return Response.redirect(new URL(c.isId(back) ? `/teacher/catalog/${back}` : "/teacher/catalog", req.url), 303);
 }

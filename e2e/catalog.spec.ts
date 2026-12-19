@@ -30,6 +30,7 @@ test("Teacher builds a subject: creates it, adds and orders modules, publishes; 
 test("Browse the catalog and open a subject (Student)", async ({ page }) => {
   // 1. Sign in
   await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await page.goto("/__check/sign-in?role=Student");
   // 2. Browse subjects
   await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
@@ -88,3 +89,10 @@ test("access: a Student cannot use the editing actions or open a draft; the Teac
   expect((await anon.request.post(`/api/catalog/subjects/${id}/publish`)).status()).toBe(401);
   expect((await anon.request.get(`/catalog/${id}`, { maxRedirects: 0 })).status()).toBe(307);
 });
+
+// The rest of "One person reaching what is not theirs" (spec/architecture.md) needs pages that later tickets build.
+test.fixme("threat: another student's conversation answers 404", async () => {});
+test.fixme("threat: ClassProgress, QuestionQueue and FlaggedAnswers show no student name, email or id", async () => {});
+test.fixme("threat: an unpublished lesson, exercise or media file answers 404", async () => {});
+test.fixme("threat: removing a student answers 403 for a Student", async () => {});
+test.fixme("threat: a draft in preview mode answers 404", async () => {});

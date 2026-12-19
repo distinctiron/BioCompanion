@@ -2,7 +2,10 @@ import { newId, type Database } from "./db/database";
 
 export type Subject = { id: string; title: string; level: string; status: "draft" | "published" };
 export type Module = { id: string; subject_id: string; name: string; summary: string; position: number };
-export type AuditEntry = { item: string; action: string; at: string };
+export type AuditEntry = { item: string; subject_id: string | null; action: string; at: string };
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 const SUBJECT = "id, title, level, status";
 
@@ -12,10 +15,21 @@ const SUBJECT = "id, title, level, status";
  */
 export function catalog(db: Database) {
   const one = async (id: string, onlyPublished: boolean) => {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+    if (!ID.test(id)) return undefined;
     return (await db.query<Subject>(`SELECT ${SUBJECT} FROM subjects WHERE id = $1${onlyPublished ? " AND status = 'published'" : ""}`, [id]))[0];
   };
   return {
+    isId: (id: string) => ID.test(id),
+    /** A Subject's title and Level from raw form values; undefined when there is no title. */
+    subjectInput(p: { title: unknown; level: unknown }) {
+      const title = text(p.title);
+      return title ? { title, level: text(p.level) } : undefined;
+    },
+    /** A Module's name and summary from raw form values; undefined when there is no name. */
+    moduleInput(p: { name: unknown; summary: unknown }) {
+      const name = text(p.name);
+      return name ? { name, summary: text(p.summary) } : undefined;
+    },
     async createSubject(p: { title: string; level: string }): Promise<Subject> {
       return (await db.query<Subject>(`INSERT INTO subjects (id, title, level) VALUES ($1, $2, $3) RETURNING ${SUBJECT}`, [newId(), p.title.trim(), p.level.trim()]))[0];
     },
@@ -37,11 +51,16 @@ export function catalog(db: Database) {
     },
     async publish(id: string): Promise<Subject | undefined> {
       const s = (await db.query<Subject>(`UPDATE subjects SET status = 'published' WHERE id = $1 RETURNING ${SUBJECT}`, [id]))[0];
-      if (s) await db.query("INSERT INTO audit_log (id, item, action) VALUES ($1, $2, 'publish')", [newId(), s.title]);
+      if (s) await db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, 'publish')", [newId(), s.title, s.id]);
       return s;
     },
     async auditLog(): Promise<AuditEntry[]> {
-      return db.query<AuditEntry>("SELECT item, action, at FROM audit_log ORDER BY at, id");
+      return db.query<AuditEntry>("SELECT item, subject_id, action, at FROM audit_log ORDER BY at, id");
+    },
+    /** When this Subject was published (the title it had then). */
+    async publishHistory(subjectId: string): Promise<AuditEntry[]> {
+      if (!ID.test(subjectId)) return [];
+      return db.query<AuditEntry>("SELECT item, subject_id, action, at FROM audit_log WHERE subject_id = $1 AND action = 'publish' ORDER BY at, id", [subjectId]);
     },
     async modules(subjectId: string): Promise<Module[]> {
       return db.query<Module>("SELECT id, subject_id, name, summary, position FROM modules WHERE subject_id = $1 ORDER BY position", [subjectId]);
@@ -67,9 +86,7 @@ export function catalog(db: Database) {
       const i = siblings.findIndex((x) => x.id === id);
       const other = siblings[direction === "up" ? i - 1 : i + 1];
       if (!other) return;
-      await db.exec(
-        `BEGIN; UPDATE modules SET position = ${other.position} WHERE id = '${m.id}'; UPDATE modules SET position = ${m.position} WHERE id = '${other.id}'; COMMIT;`,
-      );
+      await db.query("UPDATE modules SET position = CASE id WHEN $1::uuid THEN $2::int ELSE $3::int END WHERE id IN ($1::uuid, $4::uuid)", [m.id, other.position, m.position, other.id]);
     },
   };
 }

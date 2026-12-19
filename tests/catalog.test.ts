@@ -39,4 +39,28 @@ describe("catalog", () => {
     await c.renameModule(a.id, { name: "Organelles", summary: "s" });
     expect((await c.modules(s.id))[1]).toMatchObject({ name: "Organelles", summary: "s" });
   });
+
+  it("publish history is kept per Subject id, so renaming or a twin title does not mix it up", async () => {
+    const db = await openCheckDatabase({ seed: false });
+    const { migrate } = await import("@/db/migrate");
+    await migrate(db);
+    const c = catalog(db);
+    const a = await c.createSubject({ title: "Twin", level: "" });
+    const b = await c.createSubject({ title: "Twin", level: "" });
+    await c.publish(a.id);
+    await c.updateSubject(a.id, { title: "Renamed", level: "" });
+    expect((await c.publishHistory(a.id)).map((e) => e.item)).toEqual(["Twin"]);
+    expect(await c.publishHistory(b.id)).toEqual([]);
+    expect(await c.publishHistory("not-an-id")).toEqual([]);
+  });
+
+  it("owns id validation and input normalisation", async () => {
+    const c = catalog(await openCheckDatabase({ seed: false }));
+    expect(c.isId("00000000-0000-0000-0000-000000000000")).toBe(true);
+    expect(c.isId("x")).toBe(false);
+    expect(c.subjectInput({ title: "  A ", level: " 1.g " })).toEqual({ title: "A", level: "1.g" });
+    expect(c.subjectInput({ title: "  ", level: "" })).toBeUndefined();
+    expect(c.moduleInput({ name: " M ", summary: null })).toEqual({ name: "M", summary: "" });
+    expect(c.moduleInput({ name: "", summary: "" })).toBeUndefined();
+  });
 });

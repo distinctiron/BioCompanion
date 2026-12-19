@@ -31,10 +31,9 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
         {modules.map((m, i) => (
           <details key={m.id} className="module">
             <summary>
-              <strong>{t.modules.replace(/s$/, "")} {i + 1}: {m.name}</strong>
-              <span className="muted">{m.summary}</span>
+              <strong>{t.module} {i + 1}: {m.name}</strong>
             </summary>
-            <p className="muted module-body">{m.summary}</p>
+            <p className="muted module-body">{m.summary || t.noModuleSummary}</p>
           </details>
         ))}
       </div>
