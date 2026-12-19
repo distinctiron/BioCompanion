@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Person } from "../people";
-import { startPage } from "../app-context";
+import { app, startPage } from "../app-context";
 import { labels } from "../i18n/server";
 import type { Labels } from "../i18n/labels";
 import { AppBar } from "./AppBar";
@@ -35,6 +35,7 @@ const TEACHER_MENU: NavItem[] = [
  */
 export async function Shell({ person, active, children }: { person: Person; active: string; children: ReactNode }) {
   const { lang, t } = await labels(person);
+  const demo = person.role === "Student" && (await app()).settings.checkMode;
   const menu = person.role === "Teacher" ? TEACHER_MENU : STUDENT_MENU;
   return (
     <div className="shell">
@@ -59,7 +60,7 @@ export async function Shell({ person, active, children }: { person: Person; acti
             </li>
           </ul>
         </nav>
-        {person.role === "Student" && <AssistantModal words={assistantWords(t)} />}
+        {person.role === "Student" && <AssistantModal words={assistantWords(t)} demo={demo} />}
       </aside>
       <main className="content">{children}</main>
     </div>

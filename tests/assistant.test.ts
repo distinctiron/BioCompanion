@@ -4,6 +4,12 @@ import { migrate } from "@/db/migrate";
 import { people } from "@/people";
 import { assistant, DAILY_MESSAGES, MAX_MESSAGE_LENGTH } from "@/assistant";
 import { standInOutside } from "@/server/outside/stand-ins";
+import { catalog } from "@/catalog";
+import { lessons } from "@/lessons";
+import { exercises, exerciseInput } from "@/exercises";
+import { media } from "@/media";
+import { outsideServices } from "@/services";
+import { readSettings } from "@/settings";
 
 async function setup() {
   const db = await openCheckDatabase({ seed: false });
@@ -100,9 +106,58 @@ describe("asking the Assistant", () => {
     expect(await b.ask(oliver.id, { text: "Hi", path: "/catalog", conversationId: r.conversationId }, {})).toEqual({ status: "not-found" });
   });
 
-  it("knows the page it was asked from, and never an Answer key", async () => {
+  it("knows the page it was asked from", async () => {
     const { ask, so } = await setup();
     await ask("Help", { path: "/progress" });
     expect(so.ai.promptsToMainModel()[0].system).toContain("Progress");
+  });
+
+  it("never sends an Answer key: not a marked-correct option, not an expected answer", async () => {
+    const { ask, db, so } = await setup();
+    const c = catalog(db);
+    const s = await c.createSubject({ title: "Cells", level: "" });
+    const m = await c.addModule(s.id, { name: "Membranes", summary: "" });
+    const ex = exercises(db);
+    const input = exerciseInput({ title: "Which organelle?", type: "multiple-choice", prompt: "Which organelle makes energy?", options: ["Mitochondrion-ZQX", "Ribosome-WVB"], correct: "0", points: "1" });
+    if (!input.ok) throw new Error("bad input");
+    const id = (await ex.create({ moduleId: m.id }, input.value))!.id;
+    await ex.publish(id);
+    await c.publish(s.id);
+    await ask("Which one is right?", { path: `/catalog/${s.id}/exercises/${id}` });
+    const prompt = so.ai.promptsToMainModel()[0];
+    expect(prompt.system).toContain("Which organelle?");
+    expect(JSON.stringify(prompt)).not.toContain("Mitochondrion-ZQX");
+  });
+
+  it("names a Visualization only when a Student may see it: in a Published Lesson of this Subject", async () => {
+    const { ask, db, so } = await setup();
+    const c = catalog(db);
+    const md = media(db, outsideServices(readSettings({ FACTORY_CHECK: "1" })).media, "secret");
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const s = await c.createSubject({ title: "Cells", level: "" });
+    const other = await c.createSubject({ title: "Genetics", level: "" });
+    const m = await c.addModule(s.id, { name: "Membranes", summary: "" });
+    const draft = (await lessons(db).add(m.id, { title: "Draft lesson", body: "" }))!;
+    const viz = ((await md.upload({ title: "Secret-Draft-Viz", filename: "a.png", data: PNG })) as { id: string }).id;
+    await md.place(draft.id, viz);
+    await c.publish(s.id);
+    await c.publish(other.id);
+    // in a Draft Lesson: not named
+    await ask("What is this?", { path: `/catalog/${s.id}/visualizations/${viz}` });
+    expect(JSON.stringify(so.ai.promptsToMainModel()[0])).not.toContain("Secret-Draft-Viz");
+    // published, but asked from another Subject's address: not named
+    await lessons(db).publish(draft.id);
+    await ask("And this?", { path: `/catalog/${other.id}/visualizations/${viz}` });
+    expect(JSON.stringify(so.ai.promptsToMainModel()[1])).not.toContain("Secret-Draft-Viz");
+    // published, its own Subject: named
+    await ask("And now?", { path: `/catalog/${s.id}/visualizations/${viz}` });
+    expect(so.ai.promptsToMainModel()[2].system).toContain("Secret-Draft-Viz");
+  });
+
+  it("says the Assistant is paused when the spending limit is reached, and keeps nothing", async () => {
+    const { ask, a, ana, so } = await setup();
+    so.ai.spendingLimitReached();
+    expect(await ask("What is a cell?")).toEqual({ status: "unavailable", reason: "spending-limit" });
+    expect(await a.conversations(ana.id)).toHaveLength(0);
   });
 });

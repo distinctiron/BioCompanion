@@ -247,6 +247,39 @@ test("Threat: the logged requests to the model carry no student name, email or A
   // the model is told about the Student's own progress, in numbers
   expect(prompt.system).toMatch(/exercises done/);
   expect(state.logLines.join("\n")).not.toContain("Which organelle");
+
+  // Asked from a multiple-choice Exercise and from a short-answer Exercise, the model is told the page and none of its Answer key.
+  const cell = student.url();
+  for (const [module, exercise, key] of [
+    ["Respiration", "Where is ATP made?", ["Mitochondrion", "Right: the mitochondrion"]],
+    ["Membranes", "Explain diffusion", ["net movement of particles", "down a concentration gradient"]],
+  ] as const) {
+    await student.goto(cell);
+    await student.locator("details", { hasText: module }).locator("summary").click();
+    await student.getByRole("link", { name: new RegExp(exercise) }).click();
+    await expect(student.getByRole("heading", { name: `Exercise: ${exercise}`, level: 1 })).toBeVisible();
+    await openAssistant(student);
+    await send(student, `Help me with ${exercise}`);
+    await expect(dialog(student).getByRole("list", { name: "Assistant" })).toContainText("stand-in answer");
+    const asked = promptsAbout(await checkAi(student), `Help me with ${exercise}`)[0];
+    expect(asked.system).toContain(`Exercise: ${exercise}`);
+    for (const secret of key) expect(JSON.stringify(asked)).not.toContain(secret);
+  }
+});
+
+test("the Assistant's modal can be shown open by its address, empty or with an answer", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Student&next=/catalog?assistant=1");
+  const modal = dialog(page);
+  await expect(modal).toBeVisible();
+  await expect(modal.getByLabel("Message")).toBeFocused();
+  await expect(modal.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect(modal.getByRole("list", { name: "Assistant" })).toHaveCount(0);
+
+  await page.goto("/catalog?assistant=1&ask=How%20is%20osmosis%20different%20from%20diffusion%3F");
+  await expect(dialog(page).getByRole("list", { name: "Assistant" })).toContainText("How is osmosis different from diffusion?");
+  await expect(dialog(page).getByRole("list", { name: "Assistant" })).toContainText("stand-in answer");
+  await expect(dialog(page).getByRole("button", { name: "Close" }).first()).toBeVisible();
+  await expect(dialog(page).getByLabel("Message")).toHaveAttribute("placeholder", "Ask a follow-up question");
 });
 
 test("a message is cut at 1,000 characters", async ({ browser }) => {

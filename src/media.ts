@@ -39,6 +39,19 @@ type Ticket = { id: string; key: string; title: string; ext: string; size: numbe
  * (startUpload, then the browser sends it, then finishUpload checks what arrived), so its size
  * is not bound by what a request to the app may carry.
  */
+/** One Visualization for a Student, needing only the database: only when it is in a Published Lesson of a Published Subject. */
+export async function visualizationForStudent(db: Database, id: string): Promise<(Visualization & { subject_id: string }) | undefined> {
+  if (!ID.test(id)) return undefined;
+  return (
+    await db.query<Visualization & { subject_id: string }>(
+      `SELECT v.id, v.title, v.kind, v.content_type, v.size::int AS size, m.subject_id FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
+       JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
+       WHERE v.id = $1 AND l.status = 'published' AND s.status = 'published' LIMIT 1`,
+      [id],
+    )
+  )[0];
+}
+
 export function media(db: Database, store: MediaStore, secret: string, now: () => number = () => Date.now()) {
   const cols = "v.id, v.title, v.kind, v.content_type, v.size::int AS size";
   const openTicket = (ticket: string): Ticket | undefined => {
@@ -180,17 +193,7 @@ export function media(db: Database, store: MediaStore, secret: string, now: () =
       return out;
     },
     /** One Visualization for a Student: only when it is in a Published Lesson of a Published Subject. */
-    async forStudent(id: string): Promise<(Visualization & { subject_id: string }) | undefined> {
-      if (!ID.test(id)) return undefined;
-      return (
-        await db.query<Visualization & { subject_id: string }>(
-          `SELECT ${cols}, m.subject_id FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
-           JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
-           WHERE v.id = $1 AND l.status = 'published' AND s.status = 'published' LIMIT 1`,
-          [id],
-        )
-      )[0];
-    },
+    forStudent: (id: string) => visualizationForStudent(db, id),
     /** The Lessons a Visualization is placed in, by Subject, Module and Lesson order, numbered as Students see them: what deleting it would change. */
     async usage(id: string): Promise<Usage[]> {
       if (!ID.test(id)) return [];

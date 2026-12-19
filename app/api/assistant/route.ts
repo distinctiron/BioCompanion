@@ -1,4 +1,5 @@
 import { assistantStore, jsonBody, signedInPerson } from "@/app-context";
+import { serverLog } from "@/server/log";
 
 /** The Assistant answers one message in less than a function's time limit, streamed so a long answer is not cut off. */
 export const maxDuration = 60;
@@ -28,7 +29,8 @@ export async function POST(req: Request) {
           onRestart: () => send({ type: "restart" }),
         });
         send({ type: result.status, ...result });
-      } catch {
+      } catch (error) {
+        serverLog().error("assistant", error);
         send({ type: "unavailable", reason: "ai-down" });
       }
       controller.close();

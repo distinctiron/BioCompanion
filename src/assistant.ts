@@ -2,12 +2,14 @@ import { newId, type Database } from "./db/database";
 import { catalog } from "./catalog";
 import { exercises } from "./exercises";
 import { lessons } from "./lessons";
+import { visualizationForStudent } from "./media";
 import { studentProgress } from "./progress";
 import type { BlockCategory } from "./server/outside/ai";
 import type { AskOutcome, AskRequest } from "./server/outside/guarded-ai";
+import { MAX_MESSAGE_LENGTH } from "./assistant-limits";
 
-/** Messages are cut here, a Student sends at most this many a day, and only this many earlier messages go to the model. */
-export const MAX_MESSAGE_LENGTH = 1000;
+/** A Student sends at most this many messages a day, and only the last few earlier messages go to the model. */
+export { MAX_MESSAGE_LENGTH };
 export const DAILY_MESSAGES = 50;
 const HISTORY_MESSAGES = 6;
 /** A message still being answered after this long no longer blocks the next (a function that died). */
@@ -89,16 +91,13 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
       );
       return Promise.all(rows.map(async (c) => ({ id: c.id, pageLabel: c.page_label, startedAt: c.started_at, updatedAt: c.updated_at, messages: await messagesOf(c.id) })));
     },
-    async conversation(personId: string, id: string): Promise<Conversation | undefined> {
-      return (await api.conversations(personId)).find((c) => c.id === id);
-    },
   };
 
   async function messagesOf(conversationId: string) {
     return db.query<{ role: "user" | "assistant"; content: string }>("SELECT role, content FROM conversation_messages WHERE conversation_id = $1 ORDER BY seq", [conversationId]);
   }
   async function ownConversation(personId: string, id: string) {
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+    if (!catalog(db).isId(id)) return undefined;
     const found = (await db.query("SELECT id FROM conversations WHERE id = $1 AND person_id = $2", [id, personId]))[0];
     return found ? { messages: await messagesOf(id) } : undefined;
   }
@@ -147,9 +146,9 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
           const e = await exercises(db).forStudent(parts[3]);
           if (e && e.subject.id === subject.id) return where(`Exercise: ${e.exercise.title} (Subject: ${subject.title})`);
         }
-        if (parts[2] === "visualizations" && parts[3] && /^[0-9a-f-]{36}$/i.test(parts[3])) {
-          const v = (await db.query<{ title: string }>("SELECT title FROM visualizations WHERE id = $1", [parts[3]]))[0];
-          if (v) return where(`Visualization: ${v.title} (Subject: ${subject.title})`);
+        if (parts[2] === "visualizations" && parts[3]) {
+          const v = await visualizationForStudent(db, parts[3]);
+          if (v && v.subject_id === subject.id) return where(`Visualization: ${v.title} (Subject: ${subject.title})`);
         }
         return where(`Subject: ${subject.title}`);
       }
