@@ -1,0 +1,30 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { checkClock, checkInbox } from "@/check/mail-and-clock";
+import { app, now, resetApp } from "@/app-context";
+
+const live = { DATABASE_URL: "postgres://x@localhost:1/none", BLOB_READ_WRITE_TOKEN: "b", RESEND_API_KEY: "r", AI_GATEWAY_API_KEY: "a", SESSION_SECRET: "s".repeat(32), TEACHER_EMAIL: "t@school.dk" };
+function withEnv(env: Record<string, string | undefined>) {
+  for (const k of ["FACTORY_CHECK", ...Object.keys(live)]) delete process.env[k];
+  Object.assign(process.env, env);
+  resetApp();
+}
+afterEach(() => withEnv({}));
+
+describe("the check inbox and clock", () => {
+  it("outside check mode neither exists", async () => {
+    withEnv(live);
+    expect(await checkInbox()).toBeUndefined();
+    expect((await checkClock(new Request("http://localhost/__check/clock?minutes=31"))).status).toBe(404);
+  });
+
+  it("in check mode the inbox shows what was sent, newest first, and the clock moves ahead", async () => {
+    withEnv({ FACTORY_CHECK: "1" });
+    const { services } = await app();
+    await services.email.send({ to: "a@x.dk", subject: "First", text: "1" });
+    await services.email.send({ to: "a@x.dk", subject: "Second", text: "2" });
+    expect((await checkInbox())!.map((m) => m.subject)).toEqual(["Second", "First"]);
+    const before = now().getTime();
+    expect((await checkClock(new Request("http://localhost/__check/clock?minutes=31"))).status).toBe(200);
+    expect(now().getTime() - before).toBeGreaterThanOrEqual(31 * 60_000);
+  });
+});

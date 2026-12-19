@@ -1,4 +1,5 @@
 import type { Settings } from "../settings";
+import { Outbox } from "../server/outside/email";
 
 /**
  * The outside services the server reaches, each behind its own interface: the real adapter
@@ -43,12 +44,9 @@ function resendMailer(key: string, fetchFn: Fetch): Mailer {
     },
   };
 }
-function logMailer(): Mailer {
-  return {
-    async send(email) {
-      console.log(`[check mode] email to ${email.to}: ${email.subject}\n${email.text}`);
-    },
-  };
+/** Check mode's mail: written to the log, and kept so the check inbox (/__check/mail) can show it. */
+function logMailer(): Outbox {
+  return new Outbox((line) => console.log(line));
 }
 
 // ---- Vercel Blob (private)

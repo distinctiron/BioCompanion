@@ -20,6 +20,7 @@ const TEACHER_MENU: NavItem[] = [
   { key: "questionQueue", href: "/teacher/questions" },
   { key: "classProgress", href: "/teacher/progress" },
   { key: "flaggedAnswers", href: "/teacher/flagged" },
+  { key: "passkeys", href: "/teacher/passkeys" },
 ];
 
 /**

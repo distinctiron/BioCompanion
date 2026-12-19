@@ -122,3 +122,21 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .login { padding: 1.5rem 0.75rem; }
   .card { padding: 1.25rem; }
 }
+
+/* Check mode inbox */
+.mail { margin-bottom: 1rem; padding: 1.25rem; }
+.mail h2 { font-size: 1.1rem; }
+.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Passkeys */
+.stack { display: grid; gap: 1rem; margin-top: 1.25rem; max-width: 640px; }
+.stack h2 { font-size: 1.15rem; margin: 0; }
+.content > .alert { margin-top: 1rem; max-width: 640px; }
+.passkey-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.passkey-list li:first-child { border-top: 0; padding-top: 0; }
+.passkey-list p { margin: 0; font-size: 0.9rem; }
+.login-teacher { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.login-teacher .link-button { justify-self: center; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+.login-teacher .alert .btn { margin-top: 0.6rem; }
+.content > p.muted { max-width: 640px; }

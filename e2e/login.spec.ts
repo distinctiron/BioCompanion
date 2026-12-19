@@ -5,7 +5,7 @@ test("Login shows the sign-in form", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 test("Forgot password? does not lead to a page that does not exist yet", async ({ page }) => {
@@ -19,7 +19,7 @@ test("when saving fails, a friendly message with Try again keeps what was typed"
   await page.getByLabel("Email").fill("ana@biology.example");
   await page.getByLabel("Password").fill("not-the-password");
   await page.route("**/sign-in", (route) => route.abort("failed"));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("Something went wrong");
   await expect(page.getByLabel("Email")).toHaveValue("ana@biology.example");
   await expect(page.getByLabel("Password")).toHaveValue("not-the-password");
@@ -34,7 +34,7 @@ test("the friendly message comes in the chosen language", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: "Dansk" }).click();
   await page.getByLabel("E-mail").fill("ana@biology.example");
   await page.route("**/sign-in", (route) => route.fulfill({ status: 503, body: "" }));
-  await page.getByRole("button", { name: "Log ind" }).click();
+  await page.getByRole("button", { name: "Log ind", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("Noget gik galt");
   await expect(page.getByRole("button", { name: "Prøv igen" })).toBeVisible();
   await expect(page.getByLabel("E-mail")).toHaveValue("ana@biology.example");
@@ -45,5 +45,5 @@ test("Login fits a phone screen", async ({ page }) => {
   await page.goto("/login");
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(375);
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport();
 });

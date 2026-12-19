@@ -4,11 +4,41 @@ import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
 import { people, type Person, type Role } from "./people";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
+import { teacherAccount, type Site, type TeacherAccount } from "./teacher-account";
+import { CHECK_TEACHER_EMAIL } from "./check/seed";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
 
-const globalCache = globalThis as unknown as { __bioApp?: Promise<App> };
+const globalCache = globalThis as unknown as { __bioApp?: Promise<App>; __bioClockOffset?: number };
+
+/**
+ * The app's clock. Only the check clock (/__check/clock, check mode only) ever moves it ahead,
+ * so the end-to-end tests can let 30 minutes pass.
+ */
+export function now(): Date {
+  return new Date(Date.now() + (globalCache.__bioClockOffset ?? 0));
+}
+export function moveCheckClock(ms: number) {
+  globalCache.__bioClockOffset = (globalCache.__bioClockOffset ?? 0) + ms;
+}
+
+/** The one Teacher account: passkeys, setup and recovery links. */
+export async function teacherAccountOf(): Promise<TeacherAccount> {
+  const { settings, db, services } = await app();
+  return teacherAccount({ db, email: services.email, teacherEmail: settings.teacherEmail ?? CHECK_TEACHER_EMAIL, now });
+}
+
+/** Where this request reached the app: APP_URL when set, else the request's own address. */
+export async function siteOf(req: Request | Headers): Promise<Site> {
+  const { settings } = await app();
+  if (settings.appUrl) return { origin: new URL(settings.appUrl).origin };
+  const h = req instanceof Request ? req.headers : req;
+  const fallback = req instanceof Request ? new URL(req.url) : undefined;
+  const host = h.get("x-forwarded-host")?.split(",")[0].trim() || h.get("host") || fallback?.host || "localhost";
+  const proto = h.get("x-forwarded-proto")?.split(",")[0].trim() || fallback?.protocol.replace(":", "") || "http";
+  return { origin: `${proto}://${host}` };
+}
 
 export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
@@ -28,11 +58,19 @@ export function resetApp() {
   globalCache.__bioApp = undefined;
 }
 
-/** The signed-in person of a session cookie's value, if it is good. */
+/**
+ * The signed-in person of a session cookie's value, if it is good. A Teacher's session holds only
+ * while the passkey it was signed in with is still registered; a Teacher session with no passkey
+ * is one the check sign-in or the factory pass made, and holds only inside the factory.
+ */
 export async function personFromSession(cookieValue: string | undefined): Promise<Person | undefined> {
   const { settings, db } = await app();
-  const id = openSession(cookieValue, settings.sessionSecret);
-  return id ? people(db).byId(id) : undefined;
+  const session = openSession(cookieValue, settings.sessionSecret, now().getTime());
+  if (!session) return undefined;
+  const person = await people(db).byId(session.personId);
+  if (person?.role !== "Teacher") return person;
+  if (!session.passkeyId) return inFactory(settings) ? person : undefined;
+  return (await (await teacherAccountOf()).sessionHolds(person.id, session.passkeyId)) ? person : undefined;
 }
 
 /** The signed-in person of the request a page or action is rendering, if any. */
@@ -51,10 +89,16 @@ export function safeNext(next: string | null, fallback: string): string {
   return next;
 }
 
+/** The Set-Cookie that signs the person in (a Teacher, with the passkey used). */
+export async function signInCookie(req: Request, person: Person, passkeyId?: string): Promise<string> {
+  const { settings } = await app();
+  const value = sealSession({ personId: person.id, passkeyId }, settings.sessionSecret, now().getTime());
+  return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings) });
+}
+
 /** A redirect that signs the person in. */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
-  const { settings } = await app();
-  const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings) });
+  const cookie = await signInCookie(req, person);
   return new Response(null, { status: 303, headers: { location: new URL(next, req.url).toString(), "set-cookie": cookie } });
 }
 
