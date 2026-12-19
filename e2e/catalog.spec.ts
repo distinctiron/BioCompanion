@@ -91,7 +91,6 @@ test("access: a Student cannot use the editing actions or open a draft; the Teac
 });
 
 // The rest of "One person reaching what is not theirs" (spec/architecture.md) needs pages that later tickets build.
-test.fixme("threat: another student's conversation answers 404", async () => {});
 test.fixme("threat: ClassProgress, QuestionQueue and FlaggedAnswers show no student name, email or id", async () => {});
 test.fixme("threat: an unpublished lesson, exercise or media file answers 404", async () => {});
 test.fixme("threat: removing a student answers 403 for a Student", async () => {});

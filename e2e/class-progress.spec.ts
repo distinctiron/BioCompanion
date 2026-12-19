@@ -194,9 +194,9 @@ test("threat: students reach nothing of the class's, the teacher's or another's"
     expect((await student.request.get(`/media/${id}?t=forged`)).status()).toBe(404);
   }
 
-  // Not built yet by the tickets this test comes before: a Student's request for another Student's conversation
-  // (the assistant, tickets 21 and 22) and a request to remove a Student from the Class (the roster has no
-  // removal route). When they exist, their 404 and 403 belong here.
+  // A Student's request for another Student's conversation is in e2e/questions.spec.ts. Not built yet by the
+  // tickets this test comes before: a request to remove a Student from the Class (the roster has no removal
+  // route). When it exists, its 403 belongs here.
 
   // nobody signed in gets no figures either
   const stranger = await browser.newContext();

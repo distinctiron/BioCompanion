@@ -406,6 +406,12 @@ form:not(:has(select[name="type"] option[value="short-answer"]:checked)) [data-f
   .modal-card .send-row { flex-wrap: wrap; }
 }
 .plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; max-width: 720px; }
-.question { padding: 1rem 1.25rem; }
-.question summary { cursor: pointer; display: grid; gap: 0.15rem; }
-.question .chat { margin-top: 0.75rem; }
+.question { padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.75rem 1rem; flex-wrap: wrap; }
+.question-text { flex: 1 1 18rem; min-width: 0; display: grid; gap: 0.15rem; overflow-wrap: anywhere; }
+.question-text strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.question-actions { display: flex; gap: 0.5rem; }
+section.question { display: grid; gap: 0.75rem; max-width: 720px; }
+section.question > .question-actions { justify-content: flex-end; }
+.questions { display: grid; gap: 0.75rem; }
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 720px; }
+.page-head h1 { overflow-wrap: anywhere; }
