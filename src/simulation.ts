@@ -7,7 +7,8 @@
  *    images, fonts, frames, forms), and the code's worker inherits it;
  *  - the code runs in a Web Worker inside the frame, not on the frame's page: a Simulation that
  *    freezes freezes only its worker. The frame notices the silence and stops the worker, and the page
- *    notices the frame's silence and removes the frame (see `src/ui/SimulationFrame.tsx`).
+ *    notices the frame's silence and removes the frame (see `src/ui/SimulationFrame.tsx`). Neither
+ *    counts silence while the tab is hidden: its timers are throttled then.
  * Only messages cross the edge: the values of the adjustable settings go in; a short text result and
  * a heartbeat come out.
  *
@@ -107,9 +108,13 @@ export function simulationDocument(s: SimulationSettings): string {
     worker.postMessage({ type: "settings", values: values });
   });
   post({ type: "ready" });
+  // A hidden tab's timers are throttled (to once a minute after a while): silence then says nothing,
+  // so the stall check rests while hidden and starts afresh on return.
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) seen = Date.now(); });
   // Only a worker that is answering earns a heartbeat; a silent one is stopped, and so is the frame.
   setInterval(function () {
-    if (Date.now() - seen < ${STALL_MS}) post({ type: "alive" });
+    if (!worker) return;
+    if (document.hidden || Date.now() - seen < ${STALL_MS}) post({ type: "alive" });
     else if (worker) { worker.terminate(); worker = null; }
   }, ${HEARTBEAT_MS});
 })();`;

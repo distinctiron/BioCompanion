@@ -94,3 +94,35 @@ test("Exercise with a Simulation fits a phone, in the design's colours and font"
   expect(frame.width).toBeLessThanOrEqual(375);
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain("Outfit");
 });
+
+test("A Simulation keeps running when the Student leaves the tab for a while and comes back", async ({ browser }) => {
+  const { page } = await student(browser);
+  await page.clock.install(); // the page's and the frame's timers; the Simulation's worker keeps real time
+  await open(page, "Trace the transport path");
+  const result = page.getByTestId("simulation-result");
+  await expect(result).toContainText("Particles: 60");
+  const inside = (await (await page.locator("iframe[title='Simulation']").elementHandle())!.contentFrame())!;
+  const shown = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  // The Student leaves the tab: the page and its frame are hidden, and their timers are throttled to
+  // one wake-up a minute, each with nothing heard from the frame since the last.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await inside.evaluate(shown, true);
+  await page.evaluate(shown, true);
+  for (let minute = 0; minute < 3; minute++) await page.clock.fastForward(60_000);
+  // ...and comes back most of a minute after the last wake-up: the page and the frame wake at once,
+  // before the frame has said anything.
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 50_000);
+  await page.evaluate(shown, false);
+  await inside.evaluate(shown, false);
+  await page.clock.runFor(1_000);
+  await expect(page.locator("iframe[title='Simulation']")).toHaveCount(1);
+  await page.clock.resume();
+  await page.waitForTimeout(3_000); // longer than a stall: the frame is still answering
+  await expect(page.getByRole("alert").filter({ hasText: "The simulation could not load" })).toHaveCount(0);
+  await page.getByRole("slider").fill("100");
+  await expect(result).toContainText("Particles: 100");
+});

@@ -10,7 +10,8 @@ type Words = { loading: string; failed: string; title: string; settings: string;
  * the result are here, in the page, not in the frame: the page sends slider values in, and shows the
  * short text result the frame sends out, as plain text. Only messages from this frame count.
  * A frame that does not start, or goes quiet (frozen, or navigated away), is taken out of the page
- * and the failure is said; nothing else on the page depends on it.
+ * and the failure is said; nothing else on the page depends on it. While the tab is hidden its timers
+ * are throttled, so silence then is not counted.
  */
 export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjustable: Adjustable[]; words: Words }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -42,7 +43,14 @@ export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjus
       } else if (m?.type === "report" && typeof m.text === "string") setResult(m.text.slice(0, REPORT_MAX));
     };
     window.addEventListener("message", onMessage);
+    // A hidden tab's timers are throttled (to once a minute after a while), the frame's heartbeat with
+    // them: silence while hidden says nothing. The watch rests then, and starts afresh on return.
+    const onVisible = () => {
+      if (!document.hidden) lastSeen.current = Date.now();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const watch = setInterval(() => {
+      if (document.hidden) return;
       const quiet = Date.now() - lastSeen.current;
       if (quiet > (started.current ? STALL_MS : START_MS)) {
         setFailed(true); // the frame is removed with it: the code stops running
@@ -51,6 +59,7 @@ export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjus
     }, HEARTBEAT_MS);
     return () => {
       window.removeEventListener("message", onMessage);
+      document.removeEventListener("visibilitychange", onVisible);
       clearInterval(watch);
     };
   }, [mounted, failed]);
