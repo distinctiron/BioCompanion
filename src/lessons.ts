@@ -130,6 +130,18 @@ export function lessons(db: Database) {
       await api.markOpened(personId, lesson.id);
       return { subject, lesson };
     },
+    /**
+     * The Teacher's Preview of a Lesson of a Subject: the working copy, Draft or not, as a Student
+     * would read it. Nothing is marked opened and its status does not change.
+     */
+    async preview(subjectId: string, lessonId: string): Promise<{ subject: Subject; lesson: PublishedLesson } | undefined> {
+      const l = await api.get(lessonId);
+      if (!l) return undefined;
+      const m = (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [l.module_id]))[0];
+      if (!m || m.subject_id !== subjectId) return undefined;
+      const subject = await catalog(db).subject(subjectId);
+      return subject && { subject, lesson: { id: l.id, module_id: l.module_id, subject_id: subjectId, title: l.title, body: l.body } };
+    },
     async markOpened(personId: string, lessonId: string) {
       await db.query("INSERT INTO lesson_opens (person_id, lesson_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [personId, lessonId]);
     },

@@ -69,6 +69,18 @@ const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, point
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
+/** Scores a chosen option against the Answer key; "no-answer" when nothing valid was chosen. Saves nothing. */
+function score(e: Content, answer: { choice?: string; reasoning?: string }): AttemptResult | "no-answer" {
+  const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
+  if (chosen < 0 || chosen >= e.options.length) return "no-answer";
+  const correct = e.options[chosen].correct;
+  return {
+    score: correct ? 100 : 0,
+    parts: [{ label: e.prompt, correct }],
+    feedback: correct ? e.correct_feedback : e.incorrect_feedback,
+    reasoning: str(answer.reasoning),
+  };
+}
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
@@ -235,19 +247,37 @@ export function exercises(db: Database) {
     async submit(personId: string, id: string, answer: { choice?: string; reasoning?: string }): Promise<AttemptResult | "no-answer" | undefined> {
       const e = await api.openable(id);
       if (!e) return undefined;
-      const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-      if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-      const correct = e.options[chosen].correct;
-      const result: AttemptResult = {
-        score: correct ? 100 : 0,
-        parts: [{ label: e.prompt, correct }],
-        feedback: correct ? e.correct_feedback : e.incorrect_feedback,
-        reasoning: str(answer.reasoning),
-      };
+      const result = score(e, answer);
+      if (result === "no-answer") return result;
+      const chosen = Number(answer.choice);
       await db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7)", [
         newId(), personId, id, JSON.stringify({ choice: chosen }), result.score, JSON.stringify(result.parts), result.reasoning,
       ]);
       return result;
+    },
+    /**
+     * The Teacher's Preview: the working copy of an Exercise (a Draft too) as a Student would be
+     * given it, and its answer scored against the working Answer key. Nothing is saved, so no
+     * Attempt exists and no figure changes. Undefined when there is no such Exercise.
+     */
+    async preview(id: string, answer?: { choice?: string }): Promise<{ view: StudentExercise; result?: AttemptResult | "no-answer" } | undefined> {
+      const e = await api.get(id);
+      if (!e) return undefined;
+      const ctx = (
+        await db.query<{ subject_id: string; subject: string; module: string; lesson: string | null }>(
+          `SELECT s.id AS subject_id, s.title AS subject, m.name AS module, l.title AS lesson FROM modules m JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = $2 WHERE m.id = $1`,
+          [e.module_id, e.lesson_id],
+        )
+      )[0];
+      return {
+        view: {
+          exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text) },
+          subject: { id: ctx.subject_id, title: ctx.subject },
+          module: { id: e.module_id, name: ctx.module },
+          lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
+        },
+        result: answer ? score(e, answer) : undefined,
+      };
     },
     /** The Student's latest Attempt at an Exercise, the one that counts. */
     async latest(personId: string, id: string): Promise<AttemptResult | undefined> {
