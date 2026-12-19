@@ -1,6 +1,7 @@
 import type { Database } from "../db/database";
 import { people } from "../people";
 import { catalog } from "../catalog";
+import { lessons } from "../lessons";
 import { classes } from "../class";
 
 /**
@@ -14,15 +15,24 @@ export async function seed(db: Database): Promise<void> {
   await peopleStore.findOrCreate({ email: "ana@biology.example", name: "Ana Jensen", role: "Student", seeded: true });
   await peopleStore.findOrCreate({ email: "oliver@biology.example", name: "Oliver Nielsen", role: "Student", seeded: true });
   const c = catalog(db);
+  const l = lessons(db);
   const cell = await c.createSubject({ title: "Cell Biology", level: "1.g" });
+  const cellModules = [];
   for (const [name, summary] of [["Cell structure", "Organelles and their roles"], ["Membranes", "Transport and diffusion"], ["Respiration", "ATP and the mitochondrion"]]) {
-    await c.addModule(cell.id, { name, summary });
+    cellModules.push(await c.addModule(cell.id, { name, summary }));
   }
+  const organelles = await l.add(cellModules[0].id, { title: "Organelles", body: "## What are organelles?\nOrganelles are the small working parts of a cell.\n\nThe nucleus holds the DNA." });
+  await l.publish(organelles.id);
+  const diffusion = await l.add(cellModules[1].id, { title: "Diffusion", body: "## What is diffusion?\nParticles spread from a crowded side to a sparse side.\n\n## Factors that affect the rate\nTemperature and the concentration gradient." });
+  await l.publish(diffusion.id);
+  await l.add(cellModules[1].id, { title: "Osmosis (unfinished)", body: "Still being written." });
   await c.publish(cell.id);
   const genetics = await c.createSubject({ title: "Genetics", level: "2.g" });
   await c.addModule(genetics.id, { name: "DNA", summary: "Structure of DNA" });
   await c.publish(genetics.id);
-  await c.createSubject({ title: "Hidden draft", level: "A-Level biology" });
+  const hidden = await c.createSubject({ title: "Hidden draft", level: "A-Level biology" });
+  const hiddenModule = await c.addModule(hidden.id, { name: "Secret module", summary: "" });
+  await l.publish((await l.add(hiddenModule.id, { title: "Secret lesson", body: "Not for students yet." })).id);
   // The one Class, so InviteStudents has a Join code and an Invite link to show.
   await classes(db).create({ name: "Biology 2.g", level: "2.g" });
 }
