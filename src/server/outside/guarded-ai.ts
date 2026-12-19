@@ -9,6 +9,10 @@ export type AskRequest = {
   freeText: string;
   /** Builds what the main model gets. Called only when the Guard passed the text. */
   prompt: (checkedText: string) => ModelPrompt;
+  /** Called with each piece of the main model's reply as it arrives, after the Guard passed. */
+  onChunk?: (text: string) => void;
+  /** Called before a new try of the main model, when pieces of a failed try were already handed on. */
+  onRestart?: () => void;
 };
 
 /**
@@ -51,10 +55,14 @@ export function guardedAi(deps: Deps) {
       const prompt = request.prompt(request.freeText);
       let lastError: unknown;
       for (let attempt = 0; attempt <= retries; attempt++) {
+        let streamed = false;
         try {
-          return { status: "answered", text: await deps.gateway.complete(prompt, request.use) };
+          if (attempt > 0) request.onRestart?.();
+          const onChunk = request.onChunk && ((text: string) => ((streamed = true), request.onChunk!(text)));
+          return { status: "answered", text: await deps.gateway.complete(prompt, request.use, onChunk) };
         } catch (error) {
           lastError = error;
+          if (streamed) request.onRestart?.();
           deps.log.aiFailure({ use: request.use, stage: "model", error });
           if (error instanceof AiFailure && error.kind === "spending-limit") break;
         }

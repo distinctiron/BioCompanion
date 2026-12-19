@@ -7,9 +7,10 @@ import { memorySink, serverLog } from "../log";
 import { MemoryStorage } from "./storage";
 
 /**
- * The stand-in AI Gateway. By default its Guard blocks text holding an email
- * address or a phone number as personal, and its main model gives a fixed answer.
- * Tests script it further.
+ * The stand-in AI Gateway. By default its Guard blocks as personal text holding an email
+ * address, a phone number or a classmate, as special-category text naming a health matter,
+ * as abuse text with insults, and as off-topic text about football, crypto or gambling;
+ * its main model gives a fixed answer, streamed in words. Tests script it further.
  */
 export class StandInAi implements AiGateway {
   private blocked = new Map<string, BlockCategory>();
@@ -18,7 +19,9 @@ export class StandInAi implements AiGateway {
   private reachedMainModel: ModelPrompt[] = [];
   private guardState: "up" | "down" | "silent" = "up";
   private mainFailuresLeft = 0;
+  private partwayBreaksLeft = 0;
   private spendingLimit = false;
+  private hold: Promise<void> | undefined;
   private mainFailure: Error = new AiFailure("unavailable", "stand-in-down");
 
   guardBlocks(text: string, category: BlockCategory) {
@@ -48,13 +51,31 @@ export class StandInAi implements AiGateway {
     this.mainFailuresLeft = Number.POSITIVE_INFINITY;
   }
 
+  /** The next calls to the main model send the first piece of the answer, then fail. */
+  mainModelBreaksPartwayTimes(times: number) {
+    this.partwayBreaksLeft = times;
+  }
+
   mainModelIsDown() {
     this.mainFailuresLeft = Number.POSITIVE_INFINITY;
+  }
+
+  mainModelIsUp() {
+    this.mainFailuresLeft = 0;
+  }
+
+  guardIsUp() {
+    this.guardState = "up";
   }
 
   /** The gateway's monthly spending limit is reached: every call, Guard included, is refused. */
   spendingLimitReached() {
     this.spendingLimit = true;
+  }
+
+  /** The next calls to the main model wait for this before they answer. */
+  holdMainModelUntil(release: Promise<void>) {
+    this.hold = release;
   }
 
   promptsToMainModel(): ModelPrompt[] {
@@ -74,17 +95,34 @@ export class StandInAi implements AiGateway {
     if (/\S+@\S+\.\S+/.test(text) || /\+?\d[\d\s-]{7,}\d/.test(text)) {
       return { pass: false, category: "personal" };
     }
+    if (/\b(diabet\w*|cancer|depress\w*|anorexi\w*|epilep\w*|pregnan\w*|diagnosed|my medication)\b/i.test(text) && /\b(my|his|her|our|classmate|friend)\b/i.test(text)) {
+      return { pass: false, category: "special-category" };
+    }
+    if (/\b(idiot|stupid|shut up|i hate you|dumb bot)\b/i.test(text)) return { pass: false, category: "abuse" };
+    if (/\b(football|bitcoin|casino|poker|lottery|horoscope)\b/i.test(text)) return { pass: false, category: "off-topic" };
+    if (/\b(my|our) (classmate|friend|teacher|brother|sister|mother|father|mum|dad)\b/i.test(text) || /\bmy name is\b/i.test(text)) {
+      return { pass: false, category: "personal" };
+    }
     return { pass: true };
   }
 
-  async complete(prompt: ModelPrompt, use: AiUse): Promise<string> {
+  async complete(prompt: ModelPrompt, use: AiUse, onChunk?: (text: string) => void): Promise<string> {
     if (this.spendingLimit) throw new AiFailure("spending-limit", "stand-in");
     this.reachedMainModel.push(prompt);
+    if (this.hold) await this.hold;
     if (this.mainFailuresLeft > 0) {
       this.mainFailuresLeft -= 1;
       throw this.mainFailure;
     }
-    return use === "marking" && !this.scripted ? markByOverlap(prompt) : this.answer;
+    const answer = use === "marking" && !this.scripted ? markByOverlap(prompt) : this.answer;
+    const words = answer.match(/\S+\s*/g) ?? [];
+    if (this.partwayBreaksLeft > 0) {
+      this.partwayBreaksLeft -= 1;
+      onChunk?.(words[0] ?? "");
+      throw new AiFailure("unavailable", "stand-in-broke-partway");
+    }
+    for (const word of words) onChunk?.(word);
+    return answer;
   }
 }
 

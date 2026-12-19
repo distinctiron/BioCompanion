@@ -32,6 +32,21 @@ export type StartResult = StartedUpload | { ok: false; problem: "title" | "type"
 const TICKET_LIFETIME_MS = 60 * 60_000;
 type Ticket = { id: string; key: string; title: string; ext: string; size: number };
 
+const cols = "v.id, v.title, v.kind, v.content_type, v.size::int AS size";
+
+/** One Visualization for a Student, needing only the database: only when it is in a Published Lesson of a Published Subject. */
+export async function visualizationForStudent(db: Database, id: string): Promise<(Visualization & { subject_id: string }) | undefined> {
+  if (!ID.test(id)) return undefined;
+  return (
+    await db.query<Visualization & { subject_id: string }>(
+      `SELECT ${cols}, m.subject_id FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
+       JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
+       WHERE v.id = $1 AND l.status = 'published' AND s.status = 'published' LIMIT 1`,
+      [id],
+    )
+  )[0];
+}
+
 /**
  * The shared Visualization library: what the Teacher uploads (checked by contents, not by name),
  * where each is placed in Lessons, what Students may see, and links that stop working after 15 minutes.
@@ -40,7 +55,6 @@ type Ticket = { id: string; key: string; title: string; ext: string; size: numbe
  * is not bound by what a request to the app may carry.
  */
 export function media(db: Database, store: MediaStore, secret: string, now: () => number = () => Date.now()) {
-  const cols = "v.id, v.title, v.kind, v.content_type, v.size::int AS size";
   const openTicket = (ticket: string): Ticket | undefined => {
     const p = openSigned(ticket, secret, now());
     if (p?.use !== "upload" || typeof p.id !== "string" || typeof p.key !== "string" || typeof p.ext !== "string" || !TYPES[p.ext]) return undefined;
@@ -180,17 +194,7 @@ export function media(db: Database, store: MediaStore, secret: string, now: () =
       return out;
     },
     /** One Visualization for a Student: only when it is in a Published Lesson of a Published Subject. */
-    async forStudent(id: string): Promise<(Visualization & { subject_id: string }) | undefined> {
-      if (!ID.test(id)) return undefined;
-      return (
-        await db.query<Visualization & { subject_id: string }>(
-          `SELECT ${cols}, m.subject_id FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
-           JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
-           WHERE v.id = $1 AND l.status = 'published' AND s.status = 'published' LIMIT 1`,
-          [id],
-        )
-      )[0];
-    },
+    forStudent: (id: string) => visualizationForStudent(db, id),
     /** The Lessons a Visualization is placed in, by Subject, Module and Lesson order, numbered as Students see them: what deleting it would change. */
     async usage(id: string): Promise<Usage[]> {
       if (!ID.test(id)) return [];
