@@ -3,10 +3,9 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { LABELS, type Lang } from "@/i18n/labels";
 import type { CodeCheck } from "@/joining";
+import { JOIN_CODE_LENGTH, normaliseCode as normalise } from "@/join-code";
 import { FriendlyError } from "@/ui/FriendlyError";
 
-const CODE_LENGTH = 8;
-const normalise = (typed: string) => typed.toUpperCase().replace(/[\s-]/g, "");
 
 /** The Join code field: checked as soon as all 8 characters are typed, the answer shown under it. */
 export function JoinCodeForm({ lang, initialCode, initialCheck }: { lang: Lang; initialCode: string; initialCheck?: CodeCheck }) {
@@ -30,7 +29,7 @@ export function JoinCodeForm({ lang, initialCode, initialCheck }: { lang: Lang; 
 
   function onChange(value: string) {
     setCode(value);
-    if (normalise(value).length === CODE_LENGTH) void send(value);
+    if (normalise(value).length === JOIN_CODE_LENGTH) void send(value);
     else {
       latest.current++;
       setCheck(undefined);
@@ -39,7 +38,7 @@ export function JoinCodeForm({ lang, initialCode, initialCheck }: { lang: Lang; 
 
   /** A code that cannot be right (wrong length) is refused here, without asking the server. */
   function onBlur() {
-    if (code.trim() !== "" && normalise(code).length !== CODE_LENGTH) setCheck({ ok: false, reason: "wrong" });
+    if (code.trim() !== "" && normalise(code).length !== JOIN_CODE_LENGTH) setCheck({ ok: false, reason: "wrong" });
   }
 
   return (

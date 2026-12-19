@@ -158,7 +158,7 @@ test("a Student signs in on Login with email and password; Login links to joinin
   await student.goto("/sign-out");
 
   await expect(student.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  await expect(student.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/join");
+  await expect(student.getByRole("link", { name: "Create an account" })).toHaveCount(0);
   await expect(student.getByText("Continue as teacher")).toHaveCount(0);
   await student.getByLabel("Email").fill(email);
   await student.getByLabel("Password").fill("not-my-password");

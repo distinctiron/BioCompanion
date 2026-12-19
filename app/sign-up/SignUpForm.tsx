@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/join-code";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LABELS, type Lang, type Labels } from "@/i18n/labels";
@@ -64,7 +65,7 @@ export function SignUpForm({ lang, code }: { lang: Lang; code: string }) {
       </label>
       <label className="field">
         <span>{t.password}</span>
-        <input type="password" name="password" autoComplete="new-password" value={form.password} onChange={set("password")} required minLength={8} />
+        <input type="password" name="password" autoComplete="new-password" value={form.password} onChange={set("password")} required minLength={MIN_PASSWORD_LENGTH} />
       </label>
       <label className="field">
         <span>{t.confirmPassword}</span>

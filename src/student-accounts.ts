@@ -4,10 +4,10 @@ import { newId, type Database } from "./db/database";
 import type { Mailer } from "./services";
 import type { Person } from "./people";
 import { LABELS } from "./i18n/labels";
+import { MIN_PASSWORD_LENGTH } from "./join-code";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export const MIN_PASSWORD_LENGTH = 8;
 const RESET_VALID_MS = 60 * 60 * 1000;
 
 /** A password kept only as a salted scrypt hash: "scrypt$salt$hash", both base64url. */

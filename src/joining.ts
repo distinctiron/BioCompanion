@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Database } from "./db/database";
 import { classes, joiningOpen } from "./class";
-import { createStudent, MIN_PASSWORD_LENGTH } from "./student-accounts";
+import { createStudent } from "./student-accounts";
+import { MIN_PASSWORD_LENGTH, normaliseCode } from "./join-code";
 import type { Person } from "./people";
 
 /** Why a Join code was not accepted. */
@@ -15,11 +16,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Wrong codes one address may try in an hour; the next is refused. */
 export const MISSES_PER_HOUR = 20;
 
-/** A code as a person types it: any case, with spaces or dashes. */
-export function normaliseCode(typed: string): string {
-  return typed.toUpperCase().replace(/[\s-]/g, "");
-}
-
 const hashAddress = (address: string) => createHash("sha256").update(address).digest("hex");
 
 /**
@@ -28,7 +24,7 @@ const hashAddress = (address: string) => createHash("sha256").update(address).di
  */
 export function joining(db: Database) {
   return {
-    async check(typed: string, address: string, today?: string): Promise<CodeCheck> {
+    async check(typed: string, address: string): Promise<CodeCheck> {
       const who = hashAddress(address);
       const [{ n }] = await db.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM join_code_misses WHERE address_hash = $1 AND at > now() - interval '1 hour'",
@@ -38,7 +34,7 @@ export function joining(db: Database) {
       const code = normaliseCode(typed);
       const klass = await classes(db).get();
       if (klass && code === klass.joinCode) {
-        if (!joiningOpen(klass, today)) return { ok: false, reason: "closed" };
+        if (!joiningOpen(klass)) return { ok: false, reason: "closed" };
         const teacher = await db.query<{ name: string }>("SELECT name FROM people WHERE role = 'Teacher' ORDER BY created_at LIMIT 1");
         return { ok: true, code, className: klass.name, level: klass.level, teacherName: teacher[0]?.name ?? null };
       }
@@ -51,13 +47,13 @@ export function joining(db: Database) {
      * Makes a Student account from SignUp, when the Join code lets them in. There is no
      * email to confirm, and no way to any role but Student.
      */
-    async signUp(form: SignUpForm, address: string, today?: string): Promise<{ ok: true; person: Person } | { ok: false; error: SignUpError }> {
+    async signUp(form: SignUpForm, address: string): Promise<{ ok: true; person: Person } | { ok: false; error: SignUpError }> {
       const text = (v: unknown) => (typeof v === "string" ? v : "");
       const firstName = text(form.firstName).trim();
       const lastName = text(form.lastName).trim();
       const email = text(form.email).trim().toLowerCase();
       const password = text(form.password);
-      const code = await this.check(text(form.code), address, today);
+      const code = await this.check(text(form.code), address);
       if (!code.ok) return { ok: false, error: code.reason };
       if (!firstName || !lastName || !email || !password) return { ok: false, error: "fillEveryField" };
       if (!EMAIL.test(email)) return { ok: false, error: "badEmail" };

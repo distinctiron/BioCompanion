@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { labels } from "@/i18n/server";
 import { signedInPerson, startPage } from "@/app-context";
@@ -6,8 +5,8 @@ import { PublicPage } from "@/ui/PublicPage";
 import { LoginForm } from "./LoginForm";
 
 /**
- * Login: email and password for Students, and a password reset link by email. Its "Create an account"
- * link goes to Join (sign-up needs a class code). It has no "Continue as teacher" button: Students join only with the
+ * Login: email and password for Students, and a password reset link by email. It has no "Create an account"
+ * link and no "Continue as teacher" button: Students join only with the
  * Join code, and the Teacher signs in with a passkey (ticket 03).
  */
 export default async function LoginPage() {
@@ -19,13 +18,6 @@ export default async function LoginPage() {
       <section className="card">
         <LoginForm lang={lang} />
       </section>
-      <hr />
-      <p className="row center">
-        <span className="muted">{t.newToApp}</span>
-        <Link className="link" href="/join">
-          {t.createAccount}
-        </Link>
-      </p>
       <div className="alert info" role="note">
         <strong>{t.teacherAccounts}</strong>
         <p>{t.teacherAccountsText}</p>

@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { Database } from "./db/database";
+import { JOIN_CODE_LENGTH } from "./join-code";
 
 export type Class = {
   name: string;
@@ -12,7 +13,6 @@ export type Class = {
 
 /** No 0/O/1/I/L: a code is read aloud and typed by hand. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const JOIN_CODE_LENGTH = 8;
 
 export function newJoinCode(): string {
   return Array.from({ length: JOIN_CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
