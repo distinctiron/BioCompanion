@@ -39,6 +39,18 @@ describe("flags", () => {
     await x.submit(STUDENT, e.id, { answer: " it MAKES atp" });
     expect(await f.flag(STUDENT, e.id, "")).toBe("not-flaggable");
   });
+  it("gives each Flag its own id, even two on one Exercise with the same status", async () => {
+    const { db, x, e, f } = await setup();
+    await x.submit(STUDENT, e.id, { answer: "Nothing at all" });
+    await f.flag(STUDENT, e.id, "");
+    await db.query("UPDATE flags SET status = 'kept'");
+    await x.submit(STUDENT, e.id, { answer: "Still nothing" });
+    await f.flag(STUDENT, e.id, "");
+    await db.query("UPDATE flags SET status = 'kept'");
+    const rows = await f.forStudent(STUDENT);
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(2);
+  });
   it("a retry withdraws the open Flag of the earlier Attempt", async () => {
     const { x, e, f } = await setup();
     await x.submit(STUDENT, e.id, { answer: "Nothing at all" });

@@ -37,6 +37,8 @@ test("Flag an AI-marked short answer (Student)", async ({ browser }) => {
   // 2. Flag the mark as wrong, with a note
   await student.getByLabel("Note for the teacher (optional)").fill("I meant osmosis");
   await student.getByRole("button", { name: "Flag this mark as wrong" }).click();
+  // Step 4, "See the teacher's decision on the flagged mark" ('Mark kept' / 'Mark changed by teacher'),
+  // is deferred: the Teacher's decision UI is ticket 18, so it cannot be driven through the pages yet.
   // 3. Waiting for the teacher's review; it cannot be flagged twice
   await expect(result).toContainText("Waiting for the teacher's review");
   await expect(student.getByRole("button", { name: "Flag this mark as wrong" })).toHaveCount(0);

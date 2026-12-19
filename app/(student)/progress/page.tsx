@@ -67,7 +67,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
         {myFlags.length === 0 ? <p className="muted">{t.noFlagsYet}</p> : (
           <ul className="rows">
             {myFlags.map((f) => (
-              <li key={f.exerciseId + f.status} className="row-item">
+              <li key={f.id} className="row-item">
                 <Link href={`/catalog/${f.subjectId}/exercises/${f.exerciseId}`} className="link">{f.title}</Link>
                 <span className="spacer" />
                 <span className={`badge ${f.status === "changed" ? "ok" : "info"}`}>{f.status === "waiting" ? t.flagWaitingShort : f.status === "kept" ? t.flagKept : t.flagChanged}</span>

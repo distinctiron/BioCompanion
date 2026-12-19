@@ -1,7 +1,7 @@
 import { newId, type Database } from "./db/database";
 
 export type FlagStatus = "waiting" | "kept" | "changed";
-export type StudentFlag = { exerciseId: string; subjectId: string; title: string; status: FlagStatus; note: string };
+export type StudentFlag = { id: string; exerciseId: string; subjectId: string; title: string; status: FlagStatus; note: string };
 export type FlagOutcome = "flagged" | "already-flagged" | "not-flaggable";
 
 /**
@@ -31,12 +31,12 @@ export function flags(db: Database) {
     },
     /** Every Flag of the Student, newest first. */
     async forStudent(personId: string): Promise<StudentFlag[]> {
-      const rows = await db.query<{ exercise_id: string; subject_id: string; title: string; status: FlagStatus; note: string }>(
-        `SELECT e.id AS exercise_id, m.subject_id, e.title, f.status, f.note FROM flags f
+      const rows = await db.query<{ id: string; exercise_id: string; subject_id: string; title: string; status: FlagStatus; note: string }>(
+        `SELECT f.id, e.id AS exercise_id, m.subject_id, e.title, f.status, f.note FROM flags f
          JOIN attempts a ON a.id = f.attempt_id JOIN exercises e ON e.id = a.exercise_id JOIN modules m ON m.id = e.module_id
          WHERE a.person_id = $1 ORDER BY f.created_at DESC, f.id`, [personId],
       );
-      return rows.map((r) => ({ exerciseId: r.exercise_id, subjectId: r.subject_id, title: r.title, status: r.status, note: r.note }));
+      return rows.map((r) => ({ id: r.id, exerciseId: r.exercise_id, subjectId: r.subject_id, title: r.title, status: r.status, note: r.note }));
     },
   };
 }
