@@ -11,3 +11,9 @@ it("outside check mode the app refuses to start, naming every missing setting", 
   }
   expect(out).not.toMatch(/Ready|started server/i);
 });
+
+it("the server's start step names every missing setting and touches no database in check mode", async () => {
+  const { prepareToStart } = await import("@/db/migrate");
+  await expect(prepareToStart({ TEACHER_EMAIL: "t@school.dk" })).rejects.toThrow(/DATABASE_URL.*SESSION_SECRET/);
+  expect((await prepareToStart({ FACTORY_CHECK: "1" })).checkMode).toBe(true);
+});

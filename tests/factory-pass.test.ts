@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { factoryPass } from "@/factory/pass";
-import { currentPerson, resetApp } from "@/app-context";
+import { personFromSession, resetApp } from "@/app-context";
+import { readCookie, SESSION_COOKIE } from "@/session";
 
 const KEY = "pass-key-for-tests";
 function makePass(payload: object, key = KEY) {
@@ -48,7 +49,7 @@ describe("factory pass", () => {
     expect(res.headers.get("location")).toBe("https://preview.example/teacher/catalog");
     const cookie = res.headers.get("set-cookie")!;
     expect(cookie).toMatch(/SameSite=None; Secure; Partitioned/);
-    const me = await currentPerson(new Request("https://preview.example/", { headers: { cookie: cookie.split(";")[0] } }));
+    const me = await personFromSession(readCookie(cookie, SESSION_COOKIE));
     expect(me).toMatchObject({ email: "new.person@x.dk", name: "New Person", role: "Teacher" });
   });
 

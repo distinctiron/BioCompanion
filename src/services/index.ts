@@ -7,8 +7,6 @@ import type { Settings } from "../settings";
 export type Email = { to: string; subject: string; text: string };
 export interface Mailer {
   send(email: Email): Promise<void>;
-  /** Stand-in only: what has been "sent". */
-  sent?(): Email[];
 }
 export interface MediaStore {
   put(key: string, data: Uint8Array, contentType: string): Promise<{ key: string }>;
@@ -46,13 +44,10 @@ function resendMailer(key: string, fetchFn: Fetch): Mailer {
   };
 }
 function logMailer(): Mailer {
-  const outbox: Email[] = [];
   return {
     async send(email) {
-      outbox.push(email);
       console.log(`[check mode] email to ${email.to}: ${email.subject}\n${email.text}`);
     },
-    sent: () => [...outbox],
   };
 }
 

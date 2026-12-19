@@ -53,7 +53,7 @@ export function readSettings(env: Env = process.env): Settings {
 
 /** True when the factory's frame and overlay are on: check mode, or a preview with a pass key. */
 export function inFactory(s: Settings): boolean {
-  return s.checkMode || Boolean(s.factoryPassKey);
+  return inFactoryEnv({ FACTORY_CHECK: s.checkMode ? "1" : undefined, FACTORY_PASS_KEY: s.factoryPassKey });
 }
 
 /** Same as inFactory, from the environment alone (for the proxy and the layout, which open no database). */

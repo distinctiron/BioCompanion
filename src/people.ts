@@ -1,9 +1,9 @@
 import { newId, type Database } from "./db/database";
+import type { Lang } from "./i18n/labels";
 
 export type Role = "Student" | "Teacher";
 export const ROLES: Role[] = ["Student", "Teacher"];
-export type Language = "en" | "da";
-export type Person = { id: string; email: string; name: string; role: Role; language: Language };
+export type Person = { id: string; email: string; name: string; role: Role; language: Lang };
 
 const COLUMNS = "id, email, name, role, language";
 
@@ -33,7 +33,7 @@ export function people(db: Database) {
     async setRole(id: string, role: Role): Promise<Person> {
       return (await db.query<Person>(`UPDATE people SET role = $2 WHERE id = $1 RETURNING ${COLUMNS}`, [id, role]))[0];
     },
-    async setLanguage(id: string, language: Language): Promise<void> {
+    async setLanguage(id: string, language: Lang): Promise<void> {
       await db.query("UPDATE people SET language = $2 WHERE id = $1", [id, language]);
     },
   };

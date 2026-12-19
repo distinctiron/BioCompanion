@@ -1,12 +1,12 @@
-// Starts the app: checks every setting and runs the migrations before it listens on a port.
+// Starts the app. It checks every setting first, so a missing one ends it with a non-zero code
+// and a plain message before anything listens; the server's instrumentation (prepareToStart)
+// then checks them again and runs the migrations before it takes a request.
 import { spawn } from "node:child_process";
 import { readSettings, MissingSettingsError } from "../src/settings";
-import { migrateDatabaseAt } from "../src/db/migrate";
 
 async function main() {
-  let settings;
   try {
-    settings = readSettings();
+    readSettings();
   } catch (e) {
     if (e instanceof MissingSettingsError) {
       console.error(e.message);
@@ -14,7 +14,6 @@ async function main() {
     }
     throw e;
   }
-  if (!settings.checkMode) await migrateDatabaseAt(settings.databaseUrl!);
   const port = process.env.PORT || "3000";
   const next = spawn("npx", ["next", "start", "-p", port], { stdio: "inherit", env: process.env });
   next.on("exit", (code) => process.exit(code ?? 0));

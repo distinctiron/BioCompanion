@@ -11,8 +11,8 @@ describe("outside services", () => {
     const s = outsideServices(readSettings({ FACTORY_CHECK: "1" }), fetch);
     await s.email.send({ to: "t@school.dk", subject: "Register your passkey", text: "Open https://x/link" });
     expect(fetch).not.toHaveBeenCalled();
-    expect(log.mock.calls.flat().join(" ")).toContain("Register your passkey");
-    expect(s.email.sent?.()).toEqual([{ to: "t@school.dk", subject: "Register your passkey", text: "Open https://x/link" }]);
+    const logged = log.mock.calls.flat().join(" ");
+    for (const part of ["t@school.dk", "Register your passkey", "Open https://x/link"]) expect(logged).toContain(part);
     log.mockRestore();
   });
 

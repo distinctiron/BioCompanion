@@ -1,37 +1,43 @@
+import { cookies } from "next/headers";
 import { readSettings, inFactory, type Settings } from "./settings";
 import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
 import { people, type Person, type Role } from "./people";
-import { SESSION_COOKIE, isHttps, openSession, readCookie, sealSession, sessionCookieHeader } from "./session";
+import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
 
-const g = globalThis as unknown as { __bioApp?: Promise<App> };
+const globalCache = globalThis as unknown as { __bioApp?: Promise<App> };
 
 export function app(): Promise<App> {
-  g.__bioApp ??= (async () => {
+  globalCache.__bioApp ??= (async () => {
     const settings = readSettings();
     const db = settings.checkMode ? await openCheckDatabase() : await openPostgres(settings.databaseUrl!);
     return { settings, db, services: outsideServices(settings) };
   })();
-  g.__bioApp.catch(() => (g.__bioApp = undefined));
-  return g.__bioApp;
+  globalCache.__bioApp.catch(() => (globalCache.__bioApp = undefined));
+  return globalCache.__bioApp;
 }
 
-/** Forgets the app so the next request reads the settings again (tests). */
+/**
+ * Forgets the app, so the next call to app() reads the settings from the environment again.
+ * Part of this module's interface for whoever changes the environment while running (the tests do).
+ */
 export function resetApp() {
-  g.__bioApp = undefined;
+  globalCache.__bioApp = undefined;
 }
 
+/** The signed-in person of a session cookie's value, if it is good. */
 export async function personFromSession(cookieValue: string | undefined): Promise<Person | undefined> {
   const { settings, db } = await app();
   const id = openSession(cookieValue, settings.sessionSecret);
   return id ? people(db).byId(id) : undefined;
 }
 
-export async function currentPerson(req: Request): Promise<Person | undefined> {
-  return personFromSession(readCookie(req.headers.get("cookie"), SESSION_COOKIE));
+/** The signed-in person of the request a page or action is rendering, if any. */
+export async function signedInPerson(): Promise<Person | undefined> {
+  return personFromSession((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 /** Where each role lands after signing in. */
@@ -50,6 +56,13 @@ export async function signInResponse(req: Request, person: Person, next: string)
   const { settings } = await app();
   const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings) });
   return new Response(null, { status: 303, headers: { location: new URL(next, req.url).toString(), "set-cookie": cookie } });
+}
+
+/** A redirect to the sign-in page that signs the person out. */
+export async function signOutResponse(req: Request): Promise<Response> {
+  const { settings } = await app();
+  const cookie = sessionCookieHeader("", { https: isHttps(req), framed: inFactory(settings), maxAge: 0 });
+  return new Response(null, { status: 303, headers: { location: new URL("/login", req.url).toString(), "set-cookie": cookie } });
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });

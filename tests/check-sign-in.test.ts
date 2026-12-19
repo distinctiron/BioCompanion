@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { checkSignIn } from "@/check/sign-in";
-import { resetApp, currentPerson } from "@/app-context";
+import { resetApp, personFromSession } from "@/app-context";
+import { readCookie, SESSION_COOKIE } from "@/session";
 
 function withEnv(env: Record<string, string | undefined>) {
   for (const k of ["FACTORY_CHECK", "FACTORY_PASS_KEY", "DATABASE_URL", "BLOB_READ_WRITE_TOKEN", "RESEND_API_KEY", "AI_GATEWAY_API_KEY", "SESSION_SECRET", "TEACHER_EMAIL"]) delete process.env[k];
@@ -24,7 +25,7 @@ describe("check sign-in", () => {
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("http://localhost/somewhere?x=1");
     const cookie = res.headers.get("set-cookie")!;
-    const me = await currentPerson(new Request("http://localhost/", { headers: { cookie: cookie.split(";")[0] } }));
+    const me = await personFromSession(readCookie(cookie, SESSION_COOKIE));
     expect(me?.role).toBe(role);
   });
 

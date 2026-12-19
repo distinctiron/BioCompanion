@@ -1,12 +1,12 @@
 /** The app's own labels, in English and Dansk. Content the Teacher writes is never translated. */
 export const LANGUAGES = ["en", "da"] as const;
 export type Lang = (typeof LANGUAGES)[number];
+/** Each language's name, written in that language: the same whichever labels are showing. */
+export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", da: "Dansk" };
 
 const en = {
   appName: "Biology Companion",
   language: "Language",
-  english: "English",
-  danish: "Dansk",
   menu: "Menu",
   catalog: "Catalog",
   progress: "Progress",
@@ -41,8 +41,6 @@ export type Labels = typeof en;
 const da: Labels = {
   appName: "Biology Companion",
   language: "Sprog",
-  english: "English",
-  danish: "Dansk",
   menu: "Menu",
   catalog: "Katalog",
   progress: "Fremskridt",

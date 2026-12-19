@@ -1,9 +1,9 @@
 "use server";
 import { cookies } from "next/headers";
-import { app } from "../app-context";
+import { app, signedInPerson } from "../app-context";
 import { people } from "../people";
 import { isLang } from "./labels";
-import { LANG_COOKIE, signedInPerson } from "./server";
+import { LANG_COOKIE } from "./server";
 
 /** Switches the app's labels for this person (and this device) between English and Dansk. */
 export async function chooseLanguage(lang: string): Promise<void> {

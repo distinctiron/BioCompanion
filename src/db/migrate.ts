@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { openPostgres, type Database } from "./database";
+import { readSettings, type Settings } from "../settings";
 
 const MIGRATIONS_DIR = path.join(process.cwd(), "migrations");
 
@@ -26,4 +27,14 @@ export async function migrateDatabaseAt(url: string): Promise<string[]> {
   } finally {
     await db.close?.();
   }
+}
+
+/**
+ * What must hold before the app takes a request: every setting it needs is there (else it
+ * throws, naming every missing one), and outside check mode the database is migrated.
+ */
+export async function prepareToStart(env: Record<string, string | undefined> = process.env): Promise<Settings> {
+  const settings = readSettings(env);
+  if (!settings.checkMode) await migrateDatabaseAt(settings.databaseUrl!);
+  return settings;
 }

@@ -7,8 +7,8 @@ import { people } from "../people";
  * Later tickets add their content here.
  */
 export async function seed(db: Database): Promise<void> {
-  const p = people(db);
-  await p.findOrCreate({ email: "teacher@biology.example", name: "Mette Lund", role: "Teacher", seeded: true });
-  await p.findOrCreate({ email: "ana@biology.example", name: "Ana Jensen", role: "Student", seeded: true });
-  await p.findOrCreate({ email: "oliver@biology.example", name: "Oliver Nielsen", role: "Student", seeded: true });
+  const peopleStore = people(db);
+  await peopleStore.findOrCreate({ email: "teacher@biology.example", name: "Mette Lund", role: "Teacher", seeded: true });
+  await peopleStore.findOrCreate({ email: "ana@biology.example", name: "Ana Jensen", role: "Student", seeded: true });
+  await peopleStore.findOrCreate({ email: "oliver@biology.example", name: "Oliver Nielsen", role: "Student", seeded: true });
 }

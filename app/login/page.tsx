@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { labels, signedInPerson } from "@/i18n/server";
-import { startPage } from "@/app-context";
+import { labels } from "@/i18n/server";
+import { signedInPerson, startPage } from "@/app-context";
 import { AppBar } from "@/ui/AppBar";
 import { Logo } from "@/ui/Logo";
 import { LoginForm } from "./LoginForm";
