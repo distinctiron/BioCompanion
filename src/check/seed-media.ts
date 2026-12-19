@@ -1,7 +1,7 @@
-import { exercises, exerciseInput } from "../exercises";
 import { deflateSync } from "node:zlib";
 import { withFixedIds, type Database } from "../db/database";
 import type { MediaStore } from "../services";
+import { exercises, exerciseInput } from "../exercises";
 import { media } from "../media";
 
 function crc32(buf: Buffer) {
@@ -94,10 +94,21 @@ async function seedPicture(db: Database, store: MediaStore, secret: string) {
   const up = await md.upload({ title: "Particles crossing a membrane", filename: "particles.png", data: particlesCrossingAMembrane() });
   const lesson = (await db.query<{ id: string }>("SELECT id FROM lessons WHERE title = 'Diffusion' LIMIT 1"))[0];
   if (up.ok && lesson) await md.place(lesson.id, up.id);
-  // Published Exercises of the other types, so their pages can be opened: an Ordering and a label-the-diagram.
+  // A published visualization-based Exercise on that picture, with a question beside it, in the Membranes Module.
+  // The picture's id and this Exercise's are the ones src/check/example.ts names: keep their order.
   const mod = (await db.query<{ id: string }>("SELECT id FROM modules WHERE name = 'Membranes' LIMIT 1"))[0];
   if (!up.ok || !mod) return;
   const x = exercises(db);
+  const input = await x.input({
+    title: "Find the channel", type: "visualization", instructions: "Look at the picture, then answer.", prompt: "Click the channel in the membrane.",
+    visualization: up.id, areaX: "0.3", areaY: "0.2", areaW: "0.4", areaH: "0.6", points: "1",
+    correctFeedback: "Yes, that is the channel.", incorrectFeedback: "Not there. Look at the wall between the two sides.",
+    questions: [{ text: "Particles move from the crowded side to the sparse side.", format: "true-false", truth: "true" }],
+  });
+  if (!input.ok) throw new Error(input.error);
+  const made = await x.create({ moduleId: mod.id }, input.value);
+  if (made) await x.publish(made.id);
+  // Published Exercises of the other types, so their pages can be opened: an Ordering and a label-the-diagram.
   const make = async (raw: Parameters<typeof exerciseInput>[0]) => {
     const r = exerciseInput(raw);
     if (!r.ok) throw new Error(r.error);

@@ -4,8 +4,10 @@ import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app, library } from "@/app-context";
-import { LabelBoard } from "@/ui/LabelBoard";
 import { exercises } from "@/exercises";
+import { PointingStage } from "@/ui/PointingStage";
+import { VisualizationView } from "@/ui/VisualizationView";
+import { LabelBoard } from "@/ui/LabelBoard";
 import { cookies } from "next/headers";
 import { flags } from "@/flags";
 
@@ -25,6 +27,8 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   const result = await x.latest(me.id, exerciseId);
   const flag = result ? await flags((await app()).db).forExercise(me.id, exerciseId) : undefined;
   const lib = await library();
+  const viz = exercise.visualization ? await lib.get(exercise.visualization.id) : undefined;
+  const vizUrl = viz ? (await lib.link(viz.id)).url : "";
   const picture = exercise.visualizationId ? await lib.get(exercise.visualizationId) : undefined;
   const pictureUrl = picture?.kind === "image" ? (await lib.link(picture.id)).url : undefined;
   const short = exercise.type === "short-answer";
@@ -84,7 +88,38 @@ export default async function ExercisePage({ params, searchParams }: { params: P
         </section>
       )}
       <form action={`/api/exercises/${exercise.id}/attempts`} method="post" className="form panel" aria-label={exercise.title}>
-        {short ? (
+        {exercise.type === "visualization" ? (
+          <>
+            <h2>{exercise.prompt}</h2>
+            {viz && exercise.visualization?.clickable ? (
+              <PointingStage
+                viz={{ id: viz.id, title: viz.title, kind: viz.kind, url: vizUrl }}
+                mode="click"
+                turn={exercise.visualization.rotate}
+                labels={{ surface: t.clickSurface, marked: "", notMarked: "", clear: "", clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint, point: t.pointAtSpot, startView: t.startViewNote }}
+              />
+            ) : viz ? (
+              <>
+                <VisualizationView viz={viz} url={vizUrl} t={t} />
+                <p className="muted">{t.videoAnswerNote}</p>
+              </>
+            ) : null}
+            {exercise.questions.map((q, i) => (
+              <fieldset key={i} className="choices">
+                <legend><h3>{t.questionN} {i + 1}: {q.text}</h3></legend>
+                {q.format === "true-false" ? (
+                  <>
+                    <label className="check"><input type="radio" name={`answer${i}`} value="true" />{t.trueLabel}</label>
+                    <label className="check"><input type="radio" name={`answer${i}`} value="false" />{t.falseLabel}</label>
+                  </>
+                ) : (
+                  (q.options ?? []).map((o, k) => <label key={k} className="check"><input type="radio" name={`answer${i}`} value={k} />{o}</label>)
+                )}
+              </fieldset>
+            ))}
+            {choose && <p role="alert" className="alert warning">{t.answerEverything}</p>}
+          </>
+                ) : short ? (
           <>
             <h2>{exercise.prompt}</h2>
             <label className="field">{t.yourAnswer}<textarea name="answer" defaultValue={typed} required /></label>
@@ -105,7 +140,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
         {exercise.questions?.map((q, i) => (
           <fieldset key={i} className="choices">
             <legend><h3>{i + 1}. {q.text}</h3></legend>
-            {(q.format === "true-false" ? [t.trueWord, t.falseWord] : q.choices).map((c, j) => (
+            {(q.format === "true-false" ? [t.trueWord, t.falseWord] : q.choices ?? []).map((c, j) => (
               <label key={j} className="check"><input type="radio" name={`q${i}`} value={j} />{c}</label>
             ))}
           </fieldset>

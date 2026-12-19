@@ -1,4 +1,5 @@
 import { app, exerciseStore, seeOther, signedInPerson } from "@/app-context";
+import { QUESTIONS } from "@/exercises";
 import { stringEntries } from "@/form-entries";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
@@ -15,8 +16,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const x = await exerciseStore();
   const form = await req.formData();
   const text = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : undefined);
+  const num = (k: string) => (text(k) ? Number(text(k)) : Number.NaN);
+  const click = Number.isFinite(num("clickX")) && Number.isFinite(num("clickY")) ? { x: num("clickX"), y: num("clickY") } : undefined;
+  const answers = Array.from({ length: QUESTIONS }, (_, i) => text(`answer${i}`));
   const fields = Object.fromEntries(Object.entries(stringEntries(form, ["choice", "reasoning"])).map(([k, v]) => [k, v[v.length - 1]]));
-  const result = await x.submit(me.id, id, { choice: text("choice"), answer: text("answer"), reasoning: text("reasoning"), fields });
+  const result = await x.submit(me.id, id, { choice: text("choice"), answer: text("answer"), reasoning: text("reasoning"), fields, click, answers });
   if (!result) return new Response("Not found", { status: 404 });
   const view = await x.forStudent(id);
   if (!view) return new Response("Not found", { status: 404 });

@@ -6,14 +6,20 @@ import { labels } from "../i18n/server";
 import { app } from "../app-context";
 import { catalog } from "../catalog";
 import { lessons as lessonStore } from "../lessons";
-import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError, type ExerciseType } from "../exercises";
+import { BUILT_TYPES, EXERCISE_TYPES, QUESTIONS, TYPE_LABEL_KEY, areaInput, exercises, type Exercise, type ExerciseError, type ExerciseType } from "../exercises";
 import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } from "../exercise-kinds";
 import { LabelSpots } from "./LabelSpots";
+import { VisualizationSettings } from "./VisualizationSettings";
+import { TypeSwitch } from "./TypeSwitch";
+import { QuestionBox, type QuestionSlot } from "./QuestionBox";
 
 const SLOTS = 4;
-type Typed = { modelAnswer?: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields };
+type Typed = {
+  modelAnswer?: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields;
+  visualization: string; rotate: string; area: string[]; questions: QuestionSlot[];
+};
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
   try {
@@ -50,11 +56,23 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const moduleId = saved?.module_id ?? lessonRow?.module_id ?? props.moduleId ?? modules[0]?.id ?? "";
   if (saved && !modules.some((m) => m.id === saved.module_id)) notFound();
   const locked = !!saved; // what it is tied to is chosen once, when it is made
-  const type = typed?.type ?? saved?.type ?? "multiple-choice";
+  const area = (typed ? areaInput(typed.area ?? []) : saved?.area) ?? null;
+  // A 3D model turns for Students unless the Teacher says otherwise.
+  const rotate = typed ? typed.rotate === "on" : saved?.visualization_id ? saved.rotate : true;
+  const questions: QuestionSlot[] = Array.from({ length: QUESTIONS }, (_, i) => {
+    if (typed) return typed.questions[i] ?? { text: "", format: "true-false", truth: "", options: [], correct: "" };
+    const q = saved?.questions?.[i];
+    return q
+      ? { text: q.text, format: q.format, truth: q.format === "true-false" ? String(q.truth) : "", options: q.options.map((o) => o.text), correct: String(q.options.findIndex((o) => o.correct)) }
+      : { text: "", format: "true-false", truth: "", options: [], correct: "" };
+  });
+  const lib = await library();
+  const vizId = typed ? typed.visualization : saved?.visualization_id ?? "";
+  const choices = await Promise.all((await lib.library()).map(async (v) => ({ id: v.id, title: v.title, kind: v.kind, url: (await lib.link(v.id)).url })));
+  const chosenType = typed?.type ?? saved?.type ?? "multiple-choice";
   // The type's own fields: what the Teacher typed when a save was refused, else what is saved.
   const f: Fields = typed?.typeFields ?? formFields(saved?.settings ?? {});
   const fv = (name: string, i = 0) => f[name]?.[i] ?? "";
-  const lib = await library();
   const images = await Promise.all((await lib.library()).filter((v) => v.kind === "image").map(async (v) => ({ id: v.id, title: v.title, url: (await lib.link(v.id)).url })));
   const options = exercise?.options ?? fresh?.options.map((text, i) => ({ text, correct: fresh.correct === String(i) })) ?? [];
   const markedIndex = options.findIndex((o) => o.correct);
@@ -107,7 +125,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
         <section className="panel form">
           <h2>{t.exerciseType}</h2>
           <label className="field">{t.exerciseTypeField}
-            <select name="type" defaultValue={type}>
+            <select name="type" defaultValue={chosenType}>
               {EXERCISE_TYPES.map((x) => (
                 <option key={x} value={x} disabled={!BUILT_TYPES.includes(x)}>{t[TYPE_LABEL_KEY[x]]}{BUILT_TYPES.includes(x) ? "" : ` (${t.typeNotBuilt})`}</option>
               ))}
@@ -140,7 +158,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               {Array.from({ length: CHOICE_SLOTS }, (_, j) => (
                 <div key={j} className="option-row">
                   <label className="field">{t.choiceN} {String.fromCharCode(65 + j)} ({t.questionN} {i + 1})<input name={`q${i}choice`} defaultValue={fv(`q${i}choice`, j)} /></label>
-                  <label className="check"><input type="radio" name={`q${i}correct`} value={j} defaultChecked={fv(`q${i}correct`) === String(j)} />{t.choiceRight} {i + 1}{String.fromCharCode(65 + j)}</label>
+                  <label className="check"><input type="radio" name={`q${i}correct`} value={j} defaultChecked={fv(`q${i}correct`) === String(j)} />{t.choiceCorrect} {i + 1}{String.fromCharCode(65 + j)}</label>
                 </div>
               ))}
             </div>
@@ -163,6 +181,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             text={{ vizField: t.vizField, labelN: t.labelN, addLabel: t.addLabel, markSpotFor: t.markSpotFor, spotMarkedFor: t.spotMarkedFor, spotNotMarked: t.spotNotMarked, markingLabel: t.markingLabel, removeLabel: t.removeLabel, noImages: t.noImages }}
           />
         </section>
+        <TypeSwitch />
         <section className="panel form" data-for="multiple-choice">
           <h2>{t.typeSettings}</h2>
           <p className="muted">{t.optionsHint}</p>
@@ -171,6 +190,34 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               <label className="field">{t.optionN} {String.fromCharCode(65 + i)}<input name="option" defaultValue={options[i]?.text} placeholder={t.optionPlaceholder} /></label>
               <label className="check"><input type="radio" name="correct" value={i} defaultChecked={i === markedIndex} />{t.markCorrect} {String.fromCharCode(65 + i)}</label>
             </div>
+          ))}
+        </section>
+        <section className="panel form" data-for-type="visualization" hidden={chosenType !== "visualization"}>
+          <h2>{t.vizSettings}</h2>
+          <p className="muted">{t.vizSettingsHint}</p>
+          <VisualizationSettings
+            choices={choices}
+            initial={vizId}
+            initialArea={area}
+            initialRotate={rotate}
+            labels={{
+              visualization: t.visualizationField, choose: t.pickVisualization, videoNote: t.videoNote, none: t.emptyLibraryNote, rotate: t.rotateModel, surface: t.markingSurface,
+              marked: t.areaMarked, notMarked: t.areaNotMarked, clear: t.clearArea, clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint,
+              point: t.markArea, startView: t.startViewNote,
+            }}
+          />
+          <h3>{t.questionsBeside}</h3>
+          <p className="muted">{t.questionsHint}</p>
+          {questions.map((q, i) => (
+            <QuestionBox
+              key={i}
+              n={i}
+              q={q}
+              labels={{
+                questionN: t.questionN, questionText: t.questionText, formatField: t.formatField, formatTrueFalse: t.formatTrueFalse, formatPickOne: t.formatPickOne,
+                rightIsTrue: t.rightIsTrue, rightIsFalse: t.rightIsFalse, choiceN: t.choiceN, choiceRight: t.choiceRight,
+              }}
+            />
           ))}
         </section>
         <section className="panel form" data-for="short-answer">

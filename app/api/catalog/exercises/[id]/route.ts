@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
-import { exerciseInput, exercises, type ExerciseError } from "@/exercises";
+import { exercises, QUESTIONS, type ExerciseError } from "@/exercises";
 import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
@@ -15,8 +15,16 @@ const keep = (form: FormData) => {
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
     correctFeedback: one("correctFeedback"), modelAnswer: one("modelAnswer"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
+    visualization: one("visualization"), rotate: one("rotate"), area: ["areaX", "areaY", "areaW", "areaH"].map(one), questions: questionsOf(form),
   }));
 };
+/** The questions beside a Visualization as the form posts them: three slots. */
+function questionsOf(form: FormData) {
+  return Array.from({ length: QUESTIONS }, (_, i) => ({
+    text: text(form.get(`q${i}text`)), format: text(form.get(`q${i}format`)), truth: text(form.get(`q${i}truth`)),
+    options: form.getAll(`q${i}option`).map((o) => text(o)), correct: text(form.get(`q${i}correct`)),
+  }));
+}
 /** Every field of the form but the few the editor handles itself, in order, for the type settings. */
 const fields = (form: FormData) => stringEntries(form, ["subject", "action", "module", "lesson"]);
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v : ""; }
@@ -45,7 +53,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (action === "unpublish" && exercise) {
     await x.unpublish(id);
   } else {
-    const input = exerciseInput({
+    const input = await x.input({
+      visualization: form.get("visualization"), rotate: form.get("rotate"), areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
       options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
