@@ -43,7 +43,7 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
                 <li key={l.id} className="row-item">
                   <Link href={`/catalog/${id}/lessons/${l.id}`} className="link">{t.lesson} {n + 1}: {l.title}</Link>
                   <span className="spacer" />
-                  <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.done : t.notStarted}</span>
+                  <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.done : l.started ? t.inProgress : t.notStarted}</span>
                 </li>
               ))}
               {m.exercises.map((e) => (

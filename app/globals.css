@@ -206,8 +206,9 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
 
 /* Review fixes (round 3): rows keep one arrangement at every width */
 .row-item > .link { flex: 1 1 0; }
-.row-item.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) auto; align-items: center; }
-.row-item.cols > :nth-child(2) { text-align: left; }
+.row-item.cols { display: grid; grid-template-columns: minmax(0, 1fr) 12rem 7rem; align-items: center; }
+/* fixed level and badge columns: each row is its own grid, so an auto column would move the level row by row */
+.row-item.cols > :nth-child(2) { text-align: left; justify-self: start; }
 .row-item.cols > .badge { justify-self: end; }
 @media (max-width: 720px) {
   .row-item.cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.25rem; }
@@ -225,3 +226,11 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
 .page-head > .head-actions { margin-bottom: 0; }
 form > .page-head { margin-bottom: 0.5rem; }
 .page-head.editor > h1 { flex: 1 1 auto; }
+
+/* Progress: Recent attempts */
+.table-wrap { overflow-x: auto; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table th { font-weight: 600; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table td:nth-child(3) { white-space: nowrap; }

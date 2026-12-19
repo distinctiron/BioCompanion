@@ -148,6 +148,14 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await expect(student.getByTestId("completed")).toHaveText("2");
   await expect(student.getByTestId("average")).toHaveText("100%");
   await expect(student.getByText("Subjects in progress")).toBeVisible();
+  // the latest Attempts, newest first; one opens its Exercise to review
+  const recent = student.getByRole("table", { name: "Recent attempts" });
+  await expect(recent.getByRole("columnheader")).toHaveText(["Exercise", "Subject", "Score", "Date"]);
+  await expect(recent.getByRole("row").nth(1)).toContainText("Quick check: organelle rolesCell Biology100%");
+  await expect(recent.getByRole("row").nth(2)).toContainText("Where is ATP made?Cell Biology100%");
+  await recent.getByRole("link", { name: "Where is ATP made?" }).click();
+  await expect(student.getByRole("heading", { name: "Exercise: Where is ATP made?", level: 1 })).toBeVisible();
+  await student.goBack();
   await student.getByRole("combobox", { name: "Period" }).selectOption({ label: "This week" });
   await student.getByRole("button", { name: "Show" }).click();
   await expect(student.getByTestId("completed")).toHaveText("2");

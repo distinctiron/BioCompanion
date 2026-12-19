@@ -3,7 +3,8 @@ import { catalog, type Module, type Subject } from "./catalog";
 import { exercises, type ExerciseType } from "./exercises";
 
 export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null; at: string | null };
-export type LessonProgress = { id: string; title: string; done: boolean; exercises: ExerciseProgress[] };
+/** started: opened, or one of its Exercises Done; shown "In progress" while not Done. */
+export type LessonProgress = { id: string; title: string; done: boolean; started: boolean; exercises: ExerciseProgress[] };
 export type ModuleProgress = Module & { done: boolean; started: boolean; lessons: LessonProgress[]; exercises: ExerciseProgress[] };
 export type SubjectProgress = { subject: Subject; modules: ModuleProgress[]; done: boolean; percent: number };
 
@@ -30,7 +31,8 @@ export async function studentProgress(db: Database, personId: string): Promise<S
         .filter((l) => l.module_id === m.id)
         .map<LessonProgress>((l) => {
           const own = visible.filter((e) => e.lesson_id === l.id).map(exProgress);
-          return { id: l.id, title: l.title, exercises: own, done: own.length ? own.every((e) => e.done) : l.opened };
+          const done = own.length ? own.every((e) => e.done) : l.opened;
+          return { id: l.id, title: l.title, exercises: own, done, started: done || l.opened || own.some((e) => e.done) };
         });
       const own = visible.filter((e) => e.module_id === m.id && !e.lesson_id).map(exProgress);
       const items = [...ls, ...own, ...ls.flatMap((l) => l.exercises)];

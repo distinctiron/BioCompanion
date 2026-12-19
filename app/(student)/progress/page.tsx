@@ -4,17 +4,23 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { studentProgress } from "@/progress";
+import { formatDateTime } from "@/i18n/format";
 
 /** Progress: the Student's own Scores, and what is Done per Subject, Module and Lesson. */
 export default async function ProgressPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const me = await requireRole("Student");
-  const { t } = await labels(me);
+  const { t, lang } = await labels(me);
   const subjects = await studentProgress((await app()).db, me.id);
   const exerciseRows = subjects.flatMap((s) => s.modules.flatMap((m) => [...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]));
   const q = await searchParams;
   const period = q.period === "week" || q.period === "month" ? q.period : "all";
   const since = period === "all" ? 0 : Date.now() - (period === "week" ? 7 : 30) * 86_400_000;
   const scored = exerciseRows.filter((e) => e.score !== null && (!since || (e.at !== null && new Date(e.at).getTime() >= since)));
+  const recent = subjects
+    .flatMap((s) => s.modules.flatMap((m) => [...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]).map((e) => ({ ...e, subject: s.subject })))
+    .filter((e) => e.at !== null)
+    .sort((a, b) => new Date(b.at!).getTime() - new Date(a.at!).getTime())
+    .slice(0, 5);
   const average = scored.length ? Math.round(scored.reduce((n, e) => n + (e.score ?? 0), 0) / scored.length) : null;
   return (
     <Shell person={me} active="/progress">
@@ -34,6 +40,24 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
         <div className="tile"><span className="muted">{t.averageScore}</span><strong className="stat" data-testid="average">{average === null ? "–" : `${average}%`}</strong></div>
         <div className="tile"><span className="muted">{t.subjectsInProgress}</span><strong className="stat" data-testid="subjects-in-progress">{subjects.filter((s) => !s.done && s.modules.some((m) => m.started)).length}</strong></div>
       </div>
+      <h2 id="recent-attempts">{t.recentAttempts}</h2>
+      {recent.length === 0 ? <p className="muted">{t.noAttemptsYet}</p> : (
+        <div className="table-wrap">
+          <table className="table" aria-labelledby="recent-attempts">
+            <thead><tr><th scope="col">{t.exercise}</th><th scope="col">{t.colSubject}</th><th scope="col">{t.colScore}</th><th scope="col">{t.colDate}</th></tr></thead>
+            <tbody>
+              {recent.map((e) => (
+                <tr key={e.id}>
+                  <td><Link href={`/catalog/${e.subject.id}/exercises/${e.id}`} className="link">{e.title}</Link></td>
+                  <td>{e.subject.title}</td>
+                  <td>{e.score}%</td>
+                  <td className="muted">{formatDateTime(e.at!, lang)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <h2>{t.exercisesBySubject}</h2>
       {subjects.length === 0 && <p className="muted">{t.noProgressYet}</p>}
       {subjects.map((s) => (
@@ -41,7 +65,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           <div className="page-head">
             <h3><Link href={`/catalog/${s.subject.id}`} className="link">{s.subject.title}</Link></h3>
             <span className="spacer" />
-            <span className={`badge ${s.done ? "ok" : "warn"}`}>{s.done ? t.moduleDone : `${s.percent}%`}</span>
+            <span className={`badge ${s.done ? "ok" : "warn"}`}>{s.done ? t.done : `${s.percent}%`}</span>
           </div>
           <progress value={s.percent} max={100} aria-label={`${t.subjectCompletion}: ${s.subject.title}`} />
           {s.modules.map((m, i) => (
@@ -56,7 +80,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   <li key={l.id} className="row-item">
                     <Link href={`/catalog/${s.subject.id}/lessons/${l.id}`} className="link">{t.lesson}: {l.title}</Link>
                     <span className="spacer" />
-                    <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.done : t.notStarted}</span>
+                    <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.done : l.started ? t.inProgress : t.notStarted}</span>
                   </li>
                 ))}
                 {[...m.exercises, ...m.lessons.flatMap((l) => l.exercises)].map((e) => (

@@ -104,4 +104,26 @@ describe("Done", () => {
     expect(await mod()).toMatchObject({ done: false });
     expect((await studentProgress(db, "00000000-0000-4000-8000-0000000000bb"))[0].modules[0].done).toBe(false);
   });
+
+  it("a Lesson is started (In progress) once opened or once one of its Exercises is Done, until it is Done", async () => {
+    const { db, s, m, l, x } = await setup();
+    const input = (mc("Q") as never as { value: never }).value;
+    const opened = (await l.add(m.id, { title: "Opened", body: "" }))!;
+    const worked = (await l.add(m.id, { title: "Worked", body: "" }))!;
+    const untouched = (await l.add(m.id, { title: "Untouched", body: "" }))!;
+    for (const lesson of [opened, worked, untouched]) await x.create({ moduleId: m.id, lessonId: lesson.id }, input);
+    const second = (await x.create({ moduleId: m.id, lessonId: worked.id }, input))!;
+    for (const lesson of [opened, worked, untouched]) await l.publish(lesson.id);
+    const first = (await x.visible()).find((e) => e.lesson_id === worked.id && e.id !== second.id)!;
+    await l.openForStudent(STUDENT, s.id, opened.id);
+    await x.submit(STUDENT, first.id, { choice: "0" });
+    const ls = async () => (await studentProgress(db, STUDENT)).find((p) => p.subject.id === s.id)!.modules[0].lessons;
+    expect(await ls()).toMatchObject([
+      { title: "Opened", started: true, done: false },
+      { title: "Worked", started: true, done: false },
+      { title: "Untouched", started: false, done: false },
+    ]);
+    await x.submit(STUDENT, second.id, { choice: "0" });
+    expect((await ls())[1]).toMatchObject({ started: true, done: true });
+  });
 });
