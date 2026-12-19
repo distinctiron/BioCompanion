@@ -10,6 +10,8 @@ import { exercises, exerciseInput } from "@/exercises";
 import { media } from "@/media";
 import { outsideServices } from "@/services";
 import { readSettings } from "@/settings";
+import { askedFromLabel } from "@/ui/asked-from";
+import { LABELS } from "@/i18n/labels";
 
 async function setup() {
   const db = await openCheckDatabase({ seed: false });
@@ -89,6 +91,31 @@ describe("asking the Assistant", () => {
     expect((await ask("What is a gene?")).status).toBe("answered");
   });
 
+  it("streams the answer in pieces that join up to it", async () => {
+    const { ask, so } = await setup();
+    so.ai.mainModelAnswers("Osmosis is diffusion of water.");
+    const chunks: string[] = [];
+    let restarts = 0;
+    const r = await ask("What is osmosis?", {}, { onChunk: (t: string) => chunks.push(t), onRestart: () => restarts++ });
+    expect(r).toMatchObject({ status: "answered", answer: "Osmosis is diffusion of water." });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join("")).toBe("Osmosis is diffusion of water.");
+    expect(restarts).toBe(0);
+  });
+
+  it("a try that breaks partway is begun again: the pieces after the restart are the whole answer, and only it is saved", async () => {
+    const { ask, so, a, ana } = await setup();
+    so.ai.mainModelAnswers("Genes are made of DNA.");
+    so.ai.mainModelBreaksPartwayTimes(1);
+    let chunks: string[] = [];
+    let restarts = 0;
+    const r = await ask("What is a gene?", {}, { onChunk: (t: string) => chunks.push(t), onRestart: () => ((restarts += 1), (chunks = [])) });
+    expect(r).toMatchObject({ status: "answered", answer: "Genes are made of DNA." });
+    expect(restarts).toBeGreaterThan(0);
+    expect(chunks.join("")).toBe("Genes are made of DNA.");
+    expect((await a.conversations(ana.id))[0].messages.map((m) => m.content)).toEqual(["What is a gene?", "Genes are made of DNA."]);
+  });
+
   it("when the Guard is down nothing is sent or stored", async () => {
     const { ask, so, a, ana } = await setup();
     so.ai.guardIsDown();
@@ -110,6 +137,33 @@ describe("asking the Assistant", () => {
     const { ask, so } = await setup();
     await ask("Help", { path: "/progress" });
     expect(so.ai.promptsToMainModel()[0].system).toContain("Progress");
+  });
+
+  it("keeps where a Conversation was asked from as the page's kind and titles, apart from the model's words", async () => {
+    const { ask, db, a, ana } = await setup();
+    const c = catalog(db);
+    const s = await c.createSubject({ title: "Cell Biology", level: "" });
+    const m = await c.addModule(s.id, { name: "Membranes", summary: "" });
+    const l = (await lessons(db).add(m.id, { title: "Diffusion", body: "" }))!;
+    await c.publish(s.id);
+    await lessons(db).publish(l.id);
+    await ask("On the lesson", { path: `/catalog/${s.id}/lessons/${l.id}` });
+    await ask("On the subject", { path: `/catalog/${s.id}` });
+    await ask("On progress", { path: "/progress" });
+    const from = Object.fromEntries((await a.conversations(ana.id)).map((x) => [x.messages[0].content, x.askedFrom]));
+    expect(from["On the lesson"]).toEqual({ kind: "lesson", title: "Diffusion", subject: "Cell Biology" });
+    expect(from["On the subject"]).toEqual({ kind: "subject", title: "Cell Biology", subject: "Cell Biology" });
+    expect(from["On progress"]).toEqual({ kind: "progress", title: null, subject: null });
+  });
+
+  it("names where a Conversation was asked from in the Student's own language", () => {
+    const da = LABELS.da;
+    expect(askedFromLabel({ kind: "subject", title: "Cell Biology", subject: "Cell Biology" }, da)).toBe("Cell Biology");
+    expect(askedFromLabel({ kind: "lesson", title: "Diffusion", subject: "Cell Biology" }, da)).toBe("Cell Biology · Lektion: Diffusion");
+    expect(askedFromLabel({ kind: "exercise", title: "Osmosis quiz", subject: "Cell Biology" }, da)).toBe("Cell Biology · Øvelse: Osmosis quiz");
+    expect(askedFromLabel({ kind: "progress", title: null, subject: null }, da)).toBe("Fremskridt");
+    expect(askedFromLabel({ kind: "app", title: null, subject: null }, da)).toBeNull();
+    expect(askedFromLabel({ kind: "visualization", title: "Cell", subject: "Cells" }, LABELS.en)).toBe("Cells · Visualization: Cell");
   });
 
   it("never sends an Answer key: not a marked-correct option, not an expected answer", async () => {

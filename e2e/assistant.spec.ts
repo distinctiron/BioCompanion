@@ -79,10 +79,19 @@ test("Ask a question (Student): launcher, input, streamed answer, past answers",
   const entry = student.locator("li.question").filter({ hasText: "How is osmosis different from diffusion?" });
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText("Answered by assistant");
-  await expect(entry).toContainText("Cell Biology");
+  await expect(entry).toContainText("Answered by assistant · Cell Biology");
+  await expect(entry).not.toContainText("Subject:");
   await entry.locator("summary").click();
   await expect(entry).toContainText("And in plants?");
   await expect(entry).toContainText("This is the stand-in answer.");
+  // in Dansk, where it was asked from is in Dansk too: the Subject's title, no English words written for the model
+  await student.getByRole("button", { name: /Language/ }).click();
+  await student.getByRole("menuitemradio", { name: "Dansk" }).click();
+  await expect(entry).toContainText("Besvaret af assistenten · Cell Biology");
+  await expect(entry).not.toContainText("Subject");
+  await student.getByRole("button", { name: /Sprog/ }).click();
+  await student.getByRole("menuitemradio", { name: "English" }).click();
+  await expect(student.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
 test("the Assistant opens over every Student page and leads to My questions", async ({ browser }) => {

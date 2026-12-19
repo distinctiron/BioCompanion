@@ -19,6 +19,7 @@ export class StandInAi implements AiGateway {
   private reachedMainModel: ModelPrompt[] = [];
   private guardState: "up" | "down" | "silent" = "up";
   private mainFailuresLeft = 0;
+  private partwayBreaksLeft = 0;
   private spendingLimit = false;
   private hold: Promise<void> | undefined;
   private mainFailure: Error = new AiFailure("unavailable", "stand-in-down");
@@ -48,6 +49,11 @@ export class StandInAi implements AiGateway {
   mainModelFailsWith(error: Error) {
     this.mainFailure = error;
     this.mainFailuresLeft = Number.POSITIVE_INFINITY;
+  }
+
+  /** The next calls to the main model send the first piece of the answer, then fail. */
+  mainModelBreaksPartwayTimes(times: number) {
+    this.partwayBreaksLeft = times;
   }
 
   mainModelIsDown() {
@@ -109,7 +115,13 @@ export class StandInAi implements AiGateway {
       throw this.mainFailure;
     }
     const answer = use === "marking" && !this.scripted ? markByOverlap(prompt) : this.answer;
-    for (const word of answer.match(/\S+\s*/g) ?? []) onChunk?.(word);
+    const words = answer.match(/\S+\s*/g) ?? [];
+    if (this.partwayBreaksLeft > 0) {
+      this.partwayBreaksLeft -= 1;
+      onChunk?.(words[0] ?? "");
+      throw new AiFailure("unavailable", "stand-in-broke-partway");
+    }
+    for (const word of words) onChunk?.(word);
     return answer;
   }
 }

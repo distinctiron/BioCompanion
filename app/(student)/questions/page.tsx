@@ -2,6 +2,7 @@ import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { assistantStore } from "@/app-context";
+import { askedFromLabel } from "@/ui/asked-from";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function QuestionsPage() {
   const me = await requireRole("Student");
   const { t } = await labels(me);
-  const conversations = await (await assistantStore()).conversations(me.id);
+  const conversations = (await (await assistantStore()).conversations(me.id)).map((c) => ({ ...c, from: askedFromLabel(c.askedFrom, t) }));
   return (
     <Shell person={me} active="/questions">
       <div className="page-head"><h1>{t.myPastQuestions}</h1></div>
@@ -22,7 +23,7 @@ export default async function QuestionsPage() {
               <details>
                 <summary>
                   <strong>{c.messages[0]?.content}</strong>
-                  <span className="muted"> {t.answeredByAssistant} · {c.pageLabel}</span>
+                  <span className="muted"> {t.answeredByAssistant}{c.from && ` · ${c.from}`}</span>
                 </summary>
                 <ul className="chat">
                   {c.messages.map((m, i) => (

@@ -56,20 +56,23 @@ export class GatewayAi implements AiGateway {
   async complete(prompt: ModelPrompt, _use: AiUse, onChunk?: (text: string) => void): Promise<string> {
     try {
       if (onChunk) {
+        // The SDK ends a broken stream quietly, keeping what came before; its error comes only here.
+        let failed: { error: unknown } | undefined;
         const result = streamText({
           model: this.gateway(mainModel),
           system: prompt.system,
           messages: prompt.messages,
           maxRetries: 0,
-          onError: () => {},
+          onError: ({ error }) => void (failed ??= { error }),
         });
         let text = "";
         for await (const piece of result.textStream) {
           text += piece;
           onChunk(piece);
         }
-        // A stream that failed ends without a reply: its error shows here, never half an answer.
-        await result.text;
+        // A stream that failed, at its start or partway, is a failure: never half an answer.
+        if (failed) throw asFailure(failed.error);
+        if ((await result.finishReason) === "error") throw new AiFailure("unavailable", "gateway-stream");
         return text;
       }
       const { text } = await generateText({

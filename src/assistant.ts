@@ -8,8 +8,8 @@ import type { BlockCategory } from "./server/outside/ai";
 import type { AskOutcome, AskRequest } from "./server/outside/guarded-ai";
 import { MAX_MESSAGE_LENGTH } from "./assistant-limits";
 
-/** A Student sends at most this many messages a day, and only the last few earlier messages go to the model. */
 export { MAX_MESSAGE_LENGTH };
+/** A Student sends at most this many messages a day, and only the last few earlier messages go to the model. */
 export const DAILY_MESSAGES = 50;
 const HISTORY_MESSAGES = 6;
 /** A message still being answered after this long no longer blocks the next (a function that died). */
@@ -28,7 +28,14 @@ export type AskResult =
   | { status: "unavailable"; reason: "ai-down" | "spending-limit" }
   | { status: "limit" | "busy" | "empty" | "not-found" };
 
-export type Conversation = { id: string; pageLabel: string; startedAt: string; updatedAt: string; messages: { role: "user" | "assistant"; content: string }[] };
+/** Where a Conversation was asked from: the page's kind, and the item's and its Subject's titles as the Teacher wrote them. */
+export type AskedFrom = {
+  kind: "subject" | "lesson" | "exercise" | "visualization" | "catalog" | "progress" | "questions" | "account" | "app";
+  title: string | null;
+  subject: string | null;
+};
+
+export type Conversation = { id: string; askedFrom: AskedFrom; startedAt: string; updatedAt: string; messages: { role: "user" | "assistant"; content: string }[] };
 
 const SYSTEM = [
   "You are the Assistant of Biology Companion, a learning app for a school class of children and teenagers in Denmark.",
@@ -37,6 +44,7 @@ const SYSTEM = [
   "You never know a student's name, and you do not know or reveal the answers to the Exercises; if asked for an answer to an Exercise, help the student reason towards it instead.",
 ].join("\n");
 
+type PageContext = { path: string; label: string; from: AskedFrom };
 type Ai = { ask(request: AskRequest): Promise<AskOutcome> };
 type Hooks = { onChunk?: (text: string) => void; onRestart?: () => void };
 
@@ -85,11 +93,12 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
 
     /** This Student's Conversations, the latest first, each with its messages. */
     async conversations(personId: string): Promise<Conversation[]> {
-      const rows = await db.query<{ id: string; page_label: string; started_at: string; updated_at: string }>(
-        "SELECT id, page_label, started_at, updated_at FROM conversations WHERE person_id = $1 ORDER BY updated_at DESC, id",
+      const rows = await db.query<{ id: string; page_kind: AskedFrom["kind"] | null; page_title: string | null; page_subject: string | null; started_at: string; updated_at: string }>(
+        "SELECT id, page_kind, page_title, page_subject, started_at, updated_at FROM conversations WHERE person_id = $1 ORDER BY updated_at DESC, id",
         [personId],
       );
-      return Promise.all(rows.map(async (c) => ({ id: c.id, pageLabel: c.page_label, startedAt: c.started_at, updatedAt: c.updated_at, messages: await messagesOf(c.id) })));
+      const askedFrom = (c: (typeof rows)[number]): AskedFrom => ({ kind: c.page_kind ?? "app", title: c.page_title, subject: c.page_subject });
+      return Promise.all(rows.map(async (c) => ({ id: c.id, askedFrom: askedFrom(c), startedAt: c.started_at, updatedAt: c.updated_at, messages: await messagesOf(c.id) })));
     },
   };
 
@@ -120,41 +129,57 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
     );
     return rows.length > 0;
   }
-  async function startConversation(personId: string, context: { path: string; label: string }) {
+  async function startConversation(personId: string, context: PageContext) {
     const id = newId();
     const at = now().toISOString();
-    await db.query("INSERT INTO conversations (id, person_id, page_path, page_label, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)", [id, personId, context.path, context.label, at]);
+    const { kind, title, subject } = context.from;
+    await db.query(
+      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)",
+      [id, personId, context.path, context.label, kind, title, subject, at],
+    );
     return id;
   }
   async function save(conversationId: string, role: "user" | "assistant", content: string) {
     await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), conversationId, role, content, now().toISOString()]);
   }
 
-  /** What the page the Student asked from is, worked out here from its address: a Published item's title, never a Draft's and never anything the browser claims. */
-  async function pageContext(path: string): Promise<{ path: string; label: string }> {
+  /**
+   * What the page the Student asked from is, worked out here from its address: a Published item's title, never a Draft's
+   * and never anything the browser claims. `label` is the English line for the model; `from` is what the Student's pages show.
+   */
+  async function pageContext(path: string): Promise<PageContext> {
     const parts = path.split("?")[0].split("/").filter(Boolean);
-    const generic: Record<string, string> = { catalog: "Catalog", progress: "Progress", questions: "My questions", account: "My account" };
-    const where = (label: string) => ({ path: `/${parts.slice(0, 4).join("/")}`, label });
+    const generic = { catalog: "Catalog", progress: "Progress", questions: "My questions", account: "My account" } as const;
+    const at = `/${parts.slice(0, 4).join("/")}`;
     if (parts[0] === "catalog" && parts[1]) {
       const subject = await catalog(db).publishedSubject(parts[1]);
       if (subject) {
+        const item = (kind: "lesson" | "exercise" | "visualization", name: string, title: string): PageContext => ({
+          path: at,
+          label: `${name}: ${title} (Subject: ${subject.title})`,
+          from: { kind, title, subject: subject.title },
+        });
         if (parts[2] === "lessons" && parts[3]) {
           const lesson = await lessons(db).publishedLesson(parts[3]);
-          if (lesson && lesson.subject_id === subject.id) return where(`Lesson: ${lesson.title} (Subject: ${subject.title})`);
+          if (lesson && lesson.subject_id === subject.id) return item("lesson", "Lesson", lesson.title);
         }
         if (parts[2] === "exercises" && parts[3]) {
           const e = await exercises(db).forStudent(parts[3]);
-          if (e && e.subject.id === subject.id) return where(`Exercise: ${e.exercise.title} (Subject: ${subject.title})`);
+          if (e && e.subject.id === subject.id) return item("exercise", "Exercise", e.exercise.title);
         }
         if (parts[2] === "visualizations" && parts[3]) {
           const v = await visualizationForStudent(db, parts[3]);
-          if (v && v.subject_id === subject.id) return where(`Visualization: ${v.title} (Subject: ${subject.title})`);
+          if (v && v.subject_id === subject.id) return item("visualization", "Visualization", v.title);
         }
-        return where(`Subject: ${subject.title}`);
+        return { path: at, label: `Subject: ${subject.title}`, from: { kind: "subject", title: subject.title, subject: subject.title } };
       }
     }
-    const name = generic[parts[0] ?? ""];
-    return { path: name ? `/${parts[0]}` : "/", label: name ?? "the app" };
+    const page = parts[0] ?? "";
+    if (page in generic) {
+      const kind = page as keyof typeof generic;
+      return { path: `/${page}`, label: generic[kind], from: { kind, title: null, subject: null } };
+    }
+    return { path: "/", label: "the app", from: { kind: "app", title: null, subject: null } };
   }
 
   /** The Student's own progress in a line or two: counts and percentages, never a name or an Answer key. */
