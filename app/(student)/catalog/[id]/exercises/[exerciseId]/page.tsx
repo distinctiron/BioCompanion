@@ -69,7 +69,8 @@ export default async function ExercisePage({ params, searchParams }: { params: P
               <PointingStage
                 viz={{ id: viz.id, title: viz.title, kind: viz.kind, url: vizUrl }}
                 mode="click"
-                labels={{ surface: t.clickSurface, marked: "", notMarked: "", clear: "", clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint }}
+                turn={exercise.visualization.rotate}
+                labels={{ surface: t.clickSurface, marked: "", notMarked: "", clear: "", clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint, point: t.pointAtSpot, startView: t.startViewNote }}
               />
             ) : viz ? (
               <>

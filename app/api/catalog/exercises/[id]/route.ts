@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
-import { app, library, seeOther } from "@/app-context";
+import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
-import { exerciseInput, exercises, QUESTIONS, type ExerciseError } from "@/exercises";
+import { exercises, QUESTIONS, type ExerciseError } from "@/exercises";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
@@ -13,7 +13,7 @@ const keep = (form: FormData) => {
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
     correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)),
-    visualization: one("visualization"), area: ["areaX", "areaY", "areaW", "areaH"].map(one), questions: questionsOf(form),
+    visualization: one("visualization"), rotate: one("rotate"), area: ["areaX", "areaY", "areaW", "areaH"].map(one), questions: questionsOf(form),
   }));
 };
 /** The questions beside a Visualization as the form posts them: three slots. */
@@ -49,10 +49,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (action === "unpublish" && exercise) {
     await x.unpublish(id);
   } else {
-    const visualization = text(form.get("visualization"));
-    const viz = visualization ? await (await library()).get(visualization) : undefined;
-    const input = exerciseInput({
-      visualization: viz?.id, visualizationKind: viz?.kind, areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
+    const input = await x.input({
+      visualization: form.get("visualization"), rotate: form.get("rotate"), areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
       options: form.getAll("option"), correct: form.get("correct"), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });

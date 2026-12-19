@@ -1,16 +1,21 @@
 "use client";
 import { useState } from "react";
-import { PointingStage } from "./PointingStage";
-
+import { PointingStage, type Shown } from "./PointingStage";
 import type { Area } from "../exercises";
-type Choice = { id: string; title: string; kind: "model" | "image" | "video"; url: string };
 
-/** ExerciseEditor, Visualization-based: pick the Visualization, then mark the right area on an image or 3D model. */
+/**
+ * ExerciseEditor, Visualization-based: pick the Visualization, then mark the right area on an image
+ * or 3D model; for a 3D model, also whether Students can rotate it.
+ */
 export function VisualizationSettings(props: {
-  choices: Choice[];
+  choices: Shown[];
   initial: string;
   initialArea: Area | null;
-  labels: { visualization: string; choose: string; videoNote: string; none: string; surface: string; marked: string; notMarked: string; clear: string; clicked: string; notClicked: string; modelHint: string };
+  initialRotate: boolean;
+  labels: {
+    visualization: string; choose: string; videoNote: string; none: string; rotate: string;
+    surface: string; marked: string; notMarked: string; clear: string; clicked: string; notClicked: string; modelHint: string; point: string; startView: string;
+  };
 }) {
   const [id, setId] = useState(props.initial);
   const viz = props.choices.find((c) => c.id === id);
@@ -24,7 +29,10 @@ export function VisualizationSettings(props: {
         </select>
       </label>
       {props.choices.length === 0 && <p className="muted">{labels.none}</p>}
-      {viz && <PointingStage key={viz.id} viz={viz} mode="area" initialArea={viz.id === props.initial ? props.initialArea : null} labels={labels} />}
+      {viz?.kind === "model" && (
+        <label className="check"><input type="checkbox" name="rotate" value="on" defaultChecked={props.initialRotate} />{labels.rotate}</label>
+      )}
+      {viz && <PointingStage key={viz.id} viz={viz} mode="area" turn initialArea={viz.id === props.initial ? props.initialArea : null} labels={labels} />}
       {viz?.kind === "video" && <p className="muted">{labels.videoNote}</p>}
     </div>
   );

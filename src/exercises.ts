@@ -1,4 +1,5 @@
 import { newId, type Database } from "./db/database";
+import type { Kind } from "./media";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
@@ -38,6 +39,8 @@ type Content = {
   visualization_id: string | null;
   area: Area | null;
   questions: Question[];
+  /** Whether Students can rotate the 3D model; false for anything else. */
+  rotate: boolean;
 };
 type Tied = { id: string; module_id: string; lesson_id: string | null };
 /**
@@ -59,13 +62,14 @@ export type ExerciseValue = {
   visualizationId: string | null;
   area: Area | null;
   questions: Question[];
+  rotate: boolean;
 };
 /** A question as a Student gets it: its text and the option texts of a pick-one, nothing that says which is right. */
 export type StudentQuestion = { text: string; format: Question["format"]; options: string[] };
 /** What a Student is given: the question and the option texts, nothing that says which is right. */
 export type StudentExercise = {
   exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[];
-    visualization: { id: string; kind: "model" | "image" | "video"; clickable: boolean } | null;
+    visualization: { id: string; kind: Kind; clickable: boolean; rotate: boolean } | null;
     questions: StudentQuestion[];
   };
   subject: { id: string; title: string };
@@ -81,8 +85,8 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The working copy as one value: what a publish stores as the published copy. */
 const COPY = `jsonb_build_object('title', title, 'type', type, 'instructions', instructions, 'prompt', prompt, 'points', points,
   'options', options, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback,
-  'visualization_id', visualization_id, 'area', area, 'questions', questions)`;
-const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions, status,
+  'visualization_id', visualization_id, 'area', area, 'questions', questions, 'rotate', rotate)`;
+const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate, status,
   (status = 'published' AND published IS DISTINCT FROM ${COPY}) AS changed`;
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
@@ -118,9 +122,9 @@ function scoreVisualization(e: Content, answer: { click?: { x: number; y: number
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-/** The marked area from raw values: inside the picture and not empty, else undefined. */
-function areaInput(raw: Record<string, unknown>): Area | undefined {
-  const [x, y, w, h] = [raw.areaX, raw.areaY, raw.areaW, raw.areaH].map((v) => (str(v) === "" ? Number.NaN : Number(str(v))));
+/** The marked area from its four raw values (x, y, width, height): inside the picture and not empty, else undefined. */
+export function areaInput(values: unknown[]): Area | undefined {
+  const [x, y, w, h] = values.map((v) => (str(v) === "" ? Number.NaN : Number(str(v))));
   const ok = [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.005 && h > 0.005 && x + w <= 1.0001 && y + h <= 1.0001;
   return ok ? { x, y, w, h } : undefined;
 }
@@ -146,14 +150,16 @@ function questionsInput(raw: unknown): Question[] | undefined {
   return out;
 }
 
+export type ExerciseInput = { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError };
 /**
  * An Exercise from raw form values. A multiple choice Exercise needs a title, a prompt, at least
  * two options and exactly one marked right option (`correct` is the slot number of the radio).
- * A visualization-based one needs a title, a prompt and a Visualization (`visualizationKind` is what
- * the caller found it to be); an image or 3D model also a marked area, and a video at least one
- * question beside it; every question needs its right answer marked.
+ * A visualization-based one needs a title, a prompt and a Visualization in the library (`kind` is
+ * what the library says it is, undefined when it is not there); an image or 3D model also a marked
+ * area, and a video at least one question beside it; every question needs its right answer marked.
+ * Only a 3D model can be rotated (`rotate` "on").
  */
-export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError } {
+function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseInput {
   const title = str(raw.title);
   const type = str(raw.type) as ExerciseType;
   if (!title) return { ok: false, error: "errNeedTitle" };
@@ -172,21 +178,20 @@ export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: 
   };
   if (type === "visualization") {
     const visualizationId = str(raw.visualization);
-    const kind = str(raw.visualizationKind);
-    if (!ID.test(visualizationId) || !["model", "image", "video"].includes(kind)) return { ok: false, error: "errNeedVisualization" };
-    const area = kind === "video" ? undefined : areaInput(raw);
+    if (!ID.test(visualizationId) || !kind) return { ok: false, error: "errNeedVisualization" };
+    const area = kind === "video" ? undefined : areaInput([raw.areaX, raw.areaY, raw.areaW, raw.areaH]);
     if (kind !== "video" && !area) return { ok: false, error: "errNeedArea" };
     const questions = questionsInput(raw.questions);
     if (!questions) return { ok: false, error: "errQuestionIncomplete" };
     if (!area && !questions.length) return { ok: false, error: "errNeedQuestion" };
-    return { ok: true, value: { ...base, options: [], visualizationId, area: area ?? null, questions } };
+    return { ok: true, value: { ...base, options: [], visualizationId, area: area ?? null, questions, rotate: kind === "model" && str(raw.rotate) === "on" } };
   }
   const slots = (Array.isArray(raw.options) ? raw.options : []).map(str);
   const marked = str(raw.correct);
   const options = slots.map((text, i) => ({ text, correct: marked === String(i) })).filter((o) => o.text);
   if (options.length < 2) return { ok: false, error: "errNeedTwoOptions" };
   if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "errNeedOneRight" };
-  return { ok: true, value: { ...base, options, visualizationId: null, area: null, questions: [] } };
+  return { ok: true, value: { ...base, options, visualizationId: null, area: null, questions: [], rotate: false } };
 }
 
 /**
@@ -197,9 +202,15 @@ export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: 
 export function exercises(db: Database) {
   const audit = (item: string, subjectId: string | null, action: string) =>
     db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), item, subjectId, action]);
+  const kindOf = async (vizId: string) =>
+    ID.test(vizId) ? (await db.query<{ kind: Kind }>("SELECT kind FROM visualizations WHERE id = $1", [vizId]))[0]?.kind : undefined;
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
   const api = {
     isId: (id: string) => ID.test(id),
+    /** An Exercise from raw form values, checked against the Visualization it names as the library has it (see parse). */
+    async input(raw: Record<string, unknown>): Promise<ExerciseInput> {
+      return parse(raw, str(raw.type) === "visualization" ? await kindOf(str(raw.visualization)) : undefined);
+    },
     /** Adds a Draft Exercise to a Module, or to one of its Lessons; undefined when either is not found or they do not match. */
     async create(target: { moduleId?: string; lessonId?: string }, v: ExerciseValue): Promise<Exercise | undefined> {
       let moduleId = target.moduleId;
@@ -212,9 +223,9 @@ export function exercises(db: Database) {
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
       return (
         await db.query<Exercise>(
-          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::jsonb, $14::jsonb) RETURNING ${COLS}`,
-          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions)],
+          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::jsonb, $14::jsonb, $15) RETURNING ${COLS}`,
+          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -227,9 +238,9 @@ export function exercises(db: Database) {
       return (
         await db.query<Exercise>(
           `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9,
-             visualization_id = $10, area = $11::jsonb, questions = $12::jsonb
+             visualization_id = $10, area = $11::jsonb, questions = $12::jsonb, rotate = $13
            WHERE id = $1 RETURNING ${COLS}`,
-          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions)],
+          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -307,13 +318,13 @@ export function exercises(db: Database) {
           [e.module_id, e.lesson_id],
         )
       )[0];
-      const viz = e.visualization_id
-        ? (await db.query<{ kind: "model" | "image" | "video" }>("SELECT kind FROM visualizations WHERE id = $1", [e.visualization_id]))[0]
-        : undefined;
+      const kind = e.visualization_id ? await kindOf(e.visualization_id) : undefined;
       return {
         exercise: {
           id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text),
-          visualization: viz && e.visualization_id ? { id: e.visualization_id, kind: viz.kind, clickable: viz.kind !== "video" && !!e.area } : null,
+          visualization: kind && e.visualization_id
+            ? { id: e.visualization_id, kind, clickable: kind !== "video" && !!e.area, rotate: kind === "model" && e.rotate === true }
+            : null,
           questions: (e.questions ?? []).map((q) => ({ text: q.text, format: q.format, options: q.options.map((o) => o.text) })),
         },
         subject: { id: ctx.subject_id, title: ctx.subject },

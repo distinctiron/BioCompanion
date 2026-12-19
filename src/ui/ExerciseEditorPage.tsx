@@ -6,20 +6,17 @@ import { labels } from "../i18n/server";
 import { app } from "../app-context";
 import { catalog } from "../catalog";
 import { lessons as lessonStore } from "../lessons";
-import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError } from "../exercises";
+import { BUILT_TYPES, EXERCISE_TYPES, QUESTIONS, TYPE_LABEL_KEY, areaInput, exercises, type Exercise, type ExerciseError } from "../exercises";
 import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { VisualizationSettings } from "./VisualizationSettings";
 import { TypeSwitch } from "./TypeSwitch";
+import { QuestionBox, type QuestionSlot } from "./QuestionBox";
 
 const SLOTS = 4;
-const QUESTION_SLOTS = 3;
-const CHOICE_SLOTS = 4;
-/** A question as the form has it: what was typed or saved, in the fields the form posts. */
-type QuestionSlot = { text: string; format: string; truth: string; options: string[]; correct: string };
 type Typed = {
   title: string; type: string; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[];
-  visualization: string; area: string[]; questions: QuestionSlot[];
+  visualization: string; rotate: string; area: string[]; questions: QuestionSlot[];
 };
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
@@ -57,11 +54,10 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const moduleId = saved?.module_id ?? lessonRow?.module_id ?? props.moduleId ?? modules[0]?.id ?? "";
   if (saved && !modules.some((m) => m.id === saved.module_id)) notFound();
   const locked = !!saved; // what it is tied to is chosen once, when it is made
-  const savedArea = typed ? undefined : saved?.area;
-  const area = typed
-    ? typed.area.length === 4 && typed.area.every((v) => v !== "") ? { x: Number(typed.area[0]), y: Number(typed.area[1]), w: Number(typed.area[2]), h: Number(typed.area[3]) } : null
-    : savedArea ?? null;
-  const questions: QuestionSlot[] = Array.from({ length: QUESTION_SLOTS }, (_, i) => {
+  const area = (typed ? areaInput(typed.area ?? []) : saved?.area) ?? null;
+  // A 3D model turns for Students unless the Teacher says otherwise.
+  const rotate = typed ? typed.rotate === "on" : saved?.visualization_id ? saved.rotate : true;
+  const questions: QuestionSlot[] = Array.from({ length: QUESTIONS }, (_, i) => {
     if (typed) return typed.questions[i] ?? { text: "", format: "true-false", truth: "", options: [], correct: "" };
     const q = saved?.questions?.[i];
     return q
@@ -153,34 +149,25 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             choices={choices}
             initial={vizId}
             initialArea={area}
+            initialRotate={rotate}
             labels={{
-              visualization: t.visualizationField, choose: t.pickVisualization, videoNote: t.videoNote, none: t.emptyLibraryNote, surface: t.markingSurface,
+              visualization: t.visualizationField, choose: t.pickVisualization, videoNote: t.videoNote, none: t.emptyLibraryNote, rotate: t.rotateModel, surface: t.markingSurface,
               marked: t.areaMarked, notMarked: t.areaNotMarked, clear: t.clearArea, clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint,
+              point: t.markArea, startView: t.startViewNote,
             }}
           />
           <h3>{t.questionsBeside}</h3>
           <p className="muted">{t.questionsHint}</p>
           {questions.map((q, i) => (
-            <fieldset key={i} className="question-box" aria-label={`${t.questionN} ${i + 1}`}>
-              <legend>{t.questionN} {i + 1}</legend>
-              <label className="field">{t.questionText}<input name={`q${i}text`} defaultValue={q.text} /></label>
-              <label className="field">{t.formatField}
-                <select name={`q${i}format`} defaultValue={q.format}>
-                  <option value="true-false">{t.formatTrueFalse}</option>
-                  <option value="choice">{t.formatPickOne}</option>
-                </select>
-              </label>
-              <div className="radios">
-                <label className="check"><input type="radio" name={`q${i}truth`} value="true" defaultChecked={q.truth === "true"} />{t.rightIsTrue}</label>
-                <label className="check"><input type="radio" name={`q${i}truth`} value="false" defaultChecked={q.truth === "false"} />{t.rightIsFalse}</label>
-              </div>
-              {Array.from({ length: CHOICE_SLOTS }, (_, k) => (
-                <div key={k} className="option-row">
-                  <label className="field">{t.choiceN} {String.fromCharCode(65 + k)}<input name={`q${i}option`} defaultValue={q.options[k]} /></label>
-                  <label className="check"><input type="radio" name={`q${i}correct`} value={k} defaultChecked={q.correct === String(k)} />{t.choiceRight} {String.fromCharCode(65 + k)}</label>
-                </div>
-              ))}
-            </fieldset>
+            <QuestionBox
+              key={i}
+              n={i}
+              q={q}
+              labels={{
+                questionN: t.questionN, questionText: t.questionText, formatField: t.formatField, formatTrueFalse: t.formatTrueFalse, formatPickOne: t.formatPickOne,
+                rightIsTrue: t.rightIsTrue, rightIsFalse: t.rightIsFalse, choiceN: t.choiceN, choiceRight: t.choiceRight,
+              }}
+            />
           ))}
         </section>
         </div>

@@ -1,6 +1,5 @@
-import { QUESTIONS } from "@/exercises";
 import { app, seeOther, signedInPerson } from "@/app-context";
-import { exercises } from "@/exercises";
+import { exercises, QUESTIONS } from "@/exercises";
 
 /**
  * POST /api/exercises/:id/attempts: a Student submits an Attempt. Only the chosen option and the
