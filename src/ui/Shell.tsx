@@ -5,6 +5,7 @@ import { startPage } from "../app-context";
 import { labels } from "../i18n/server";
 import type { Labels } from "../i18n/labels";
 import { AppBar } from "./AppBar";
+import { AssistantModal, type AssistantWords } from "./AssistantModal";
 
 type NavItem = { key: keyof Labels; href: string };
 
@@ -58,13 +59,19 @@ export async function Shell({ person, active, children }: { person: Person; acti
             </li>
           </ul>
         </nav>
-        {person.role === "Student" && (
-          <button type="button" className="assistant-launcher btn primary">
-            {t.assistant}
-          </button>
-        )}
+        {person.role === "Student" && <AssistantModal words={assistantWords(t)} />}
       </aside>
       <main className="content">{children}</main>
     </div>
   );
+}
+
+function assistantWords(t: Labels): AssistantWords {
+  return {
+    assistant: t.assistant, intro: t.assistantIntro, aiNote: t.assistantAiNote, message: t.assistantMessage,
+    firstPlaceholder: t.assistantFirstPlaceholder, followUpPlaceholder: t.assistantFollowUpPlaceholder, send: t.assistantSend,
+    close: t.assistantClose, you: t.assistantYou, reply: t.assistantReply, thinking: t.assistantThinking, seeAll: t.assistantSeeAll,
+    couldNot: t.assistantCouldNot, retry: t.assistantRetry, limit: t.assistantLimit, busy: t.assistantBusy, paused: t.assistantPaused,
+    blocked: { personal: t.assistantBlockedPersonal, "special-category": t.assistantBlockedSpecial, abuse: t.assistantBlockedAbuse, "off-topic": t.assistantBlockedOffTopic },
+  };
 }

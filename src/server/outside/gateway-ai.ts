@@ -1,4 +1,4 @@
-import { createGateway, generateObject, generateText, jsonSchema } from "ai";
+import { createGateway, generateObject, generateText, jsonSchema, streamText } from "ai";
 import { AiFailure, type AiGateway, type AiUse, blockCategories, type GuardVerdict, type ModelPrompt } from "./ai";
 
 /**
@@ -53,8 +53,25 @@ export class GatewayAi implements AiGateway {
     }
   }
 
-  async complete(prompt: ModelPrompt, _use: AiUse): Promise<string> {
+  async complete(prompt: ModelPrompt, _use: AiUse, onChunk?: (text: string) => void): Promise<string> {
     try {
+      if (onChunk) {
+        const result = streamText({
+          model: this.gateway(mainModel),
+          system: prompt.system,
+          messages: prompt.messages,
+          maxRetries: 0,
+          onError: () => {},
+        });
+        let text = "";
+        for await (const piece of result.textStream) {
+          text += piece;
+          onChunk(piece);
+        }
+        // A stream that failed ends without a reply: its error shows here, never half an answer.
+        await result.text;
+        return text;
+      }
       const { text } = await generateText({
         model: this.gateway(mainModel),
         system: prompt.system,

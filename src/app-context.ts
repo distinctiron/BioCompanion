@@ -14,6 +14,7 @@ import { REQUEST_ORIGIN_HEADER } from "./request-origin";
 import { serverLog } from "./server/log";
 import { exercises } from "./exercises";
 import { shortAnswerMarker } from "./marking";
+import { assistant } from "./assistant";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -56,6 +57,12 @@ export async function siteOf(req: Request | Headers): Promise<Site> {
 export async function exerciseStore() {
   const { db, services } = await app();
   return exercises(db, shortAnswerMarker(services.guarded.ai));
+}
+
+/** The Assistant, over the Guarded AI. */
+export async function assistantStore() {
+  const { db, services } = await app();
+  return assistant(db, services.guarded.ai, now);
 }
 
 export function app(): Promise<App> {
