@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { openCheckDatabase, type Database } from "@/db/database";
 import { migrate } from "@/db/migrate";
 import { teacherAccount } from "@/teacher-account";
-import { Outbox } from "@/server/outside/email";
+import { Outbox, type EmailMessage } from "@/server/outside/email";
 import { SoftwarePasskey } from "./support/authenticator";
 
 const site = { origin: "http://localhost:3000" };
@@ -31,6 +31,20 @@ describe("first start", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe(TEACHER);
     expect(linkIn(sent[0].text)).toMatch(/^http:\/\/localhost:3000\/passkeys\/new\?link=/);
+  });
+
+  it("when the email could not be sent, the next try sends it, with a link that works", async () => {
+    let down = true;
+    const resend = { send: (m: EmailMessage) => (down ? Promise.reject(new Error("Resend refused the email (503)")) : mail.send(m)) };
+    account = teacherAccount({ db, email: resend, teacherEmail: TEACHER, now: () => new Date(t) });
+    await expect(account.firstStart(site)).rejects.toThrow();
+    expect(mail.sent()).toHaveLength(0);
+
+    down = false;
+    await account.firstStart(site);
+    expect(mail.sent()).toHaveLength(1);
+    const link = new URL(linkIn(mail.sent()[0].text)).searchParams.get("link")!;
+    expect(await account.linkWorks(link)).toBe(true);
   });
 });
 

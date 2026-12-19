@@ -14,7 +14,10 @@ async function removePasskey(form: FormData) {
   redirect(`/teacher/passkeys?${result === "removed" ? "removed=1" : result === "last" ? "kept=1" : ""}`);
 }
 
-/** Passkeys: the Teacher lists, adds and removes the passkeys that sign in to the account. */
+/**
+ * Passkeys: the Teacher lists, adds and removes the passkeys that sign in to the account.
+ * Not sketched in spec/app.ui: an open question in the Comments of ticket 03.
+ */
 export default async function PasskeysPage({ searchParams }: { searchParams: Promise<{ removed?: string; kept?: string }> }) {
   const me = await requireRole("Teacher");
   const { lang, t } = await labels(me);

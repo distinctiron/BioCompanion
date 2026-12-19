@@ -11,15 +11,14 @@ import {
 } from "@simplewebauthn/server";
 import { newId, type Database } from "./db/database";
 import { people, type Person } from "./people";
+import type { Email } from "./server/outside/email";
 
 /** Where the app is reached on this request: links point here and passkeys are bound to it. */
 export type Site = { origin: string };
 
-type Mailer = { send(email: { to: string; subject: string; text: string }): Promise<void> };
-
 export type TeacherAccountDeps = {
   db: Database;
-  email: Mailer;
+  email: Email;
   /** TEACHER_EMAIL (in check mode, the seeded Teacher's address). */
   teacherEmail: string;
   now?: () => Date;
@@ -37,9 +36,10 @@ const RECOVERY_PER_HOUR = 3;
 /** How long a sign-in or registration has to answer its challenge. */
 const CHALLENGE_LIFE = 5 * MINUTE;
 
-/** Who is registering a passkey: someone holding a setup or recovery link, or the signed-in Teacher. */
+/** One of the Teacher's passkeys, as the Teacher sees it listed. */
 export type Passkey = { id: string; name: string; addedAt: Date; lastUsedAt: Date | null };
 
+/** Who is registering a passkey: someone holding a setup or recovery link, or the signed-in Teacher. */
 export type Registrant = { link: string } | { person: Person };
 export type Refusal = { ok: false; reason: "link-not-valid" | "not-allowed" | "not-verified" };
 
@@ -298,17 +298,25 @@ export function teacherAccount({ db, email, teacherEmail, now = () => new Date()
       return { ok: true };
     },
 
-    /** On first start: emails the Teacher's address a link to register the first passkey. Sent once. */
+    /**
+     * On first start: emails the Teacher's address a link to register the first passkey. Sent once;
+     * when sending fails, the link is dropped again, so the next try makes a new one and sends it.
+     */
     async firstStart(site: Site): Promise<void> {
       const person = await teacher();
       if ((await passkeysOf(person.id)).length) return;
       const token = await makeLink(person, "setup", SETUP_LINK_LIFE);
       if (!token) return;
-      await email.send({
-        to: person.email,
-        subject: "Set up your passkey for Biology Companion",
-        text: `Biology Companion is ready. Register the passkey you will sign in with (fingerprint, face or device PIN):\n\n${linkUrl(site, token)}\n\nThe link works once, for 24 hours. Then add a second passkey on another device, so losing one device does not lock you out.`,
-      });
+      try {
+        await notify(
+          person,
+          "Set up your passkey for Biology Companion",
+          `Biology Companion is ready. Register the passkey you will sign in with (fingerprint, face or device PIN):\n\n${linkUrl(site, token)}\n\nThe link works once, for 24 hours. Then add a second passkey on another device, so losing one device does not lock you out.`,
+        );
+      } catch (e) {
+        await db.query("DELETE FROM teacher_links WHERE token_hash = $1 AND used_at IS NULL", [hash(token)]);
+        throw e;
+      }
     },
   };
 }

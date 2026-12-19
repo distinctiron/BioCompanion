@@ -6,11 +6,12 @@ import { people, type Person, type Role } from "./people";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
 import { teacherAccount, type Site, type TeacherAccount } from "./teacher-account";
 import { CHECK_TEACHER_EMAIL } from "./check/seed";
+import { REQUEST_ORIGIN_HEADER } from "./request-origin";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
 
-const globalCache = globalThis as unknown as { __bioApp?: Promise<App>; __bioClockOffset?: number };
+const globalCache = globalThis as unknown as { __bioApp?: Promise<App>; __bioFirstStart?: Promise<void>; __bioClockOffset?: number };
 
 /**
  * The app's clock. Only the check clock (/__check/clock, check mode only) ever moves it ahead,
@@ -29,15 +30,17 @@ export async function teacherAccountOf(): Promise<TeacherAccount> {
   return teacherAccount({ db, email: services.email, teacherEmail: settings.teacherEmail ?? CHECK_TEACHER_EMAIL, now });
 }
 
-/** Where this request reached the app: APP_URL when set, else the request's own address. */
+/**
+ * Where the app is reached: APP_URL when set, else the request's own address (its URL in a route,
+ * the address proxy.ts stamps in a page). Links emailed to the Teacher are built from it and passkeys
+ * are bound to it, so it never comes from a Host or X-Forwarded-Host header a client can send.
+ */
 export async function siteOf(req: Request | Headers): Promise<Site> {
   const { settings } = await app();
   if (settings.appUrl) return { origin: new URL(settings.appUrl).origin };
-  const h = req instanceof Request ? req.headers : req;
-  const fallback = req instanceof Request ? new URL(req.url) : undefined;
-  const host = h.get("x-forwarded-host")?.split(",")[0].trim() || h.get("host") || fallback?.host || "localhost";
-  const proto = h.get("x-forwarded-proto")?.split(",")[0].trim() || fallback?.protocol.replace(":", "") || "http";
-  return { origin: `${proto}://${host}` };
+  const own = req instanceof Request ? req.url : req.get(REQUEST_ORIGIN_HEADER);
+  if (!own) throw new Error(`The request carries no ${REQUEST_ORIGIN_HEADER}: is proxy.ts running?`);
+  return { origin: new URL(own).origin };
 }
 
 export function app(): Promise<App> {
@@ -51,11 +54,26 @@ export function app(): Promise<App> {
 }
 
 /**
- * Forgets the app, so the next call to app() reads the settings from the environment again.
- * Part of this module's interface for whoever changes the environment while running (the tests do).
+ * On first start the Teacher is emailed a link, on this site, to register the first passkey.
+ * instrumentation.ts runs it as the server starts when APP_URL says where the app is. Without
+ * APP_URL the app learns its address only from a request, so the first visit to Login runs it: a
+ * gap in the spec, which asks for the email "on first start" but lets APP_URL be unset. It runs
+ * once per server; when the email could not be sent, the next call (the next visit to Login) tries again.
+ */
+export function firstStart(site: Site): Promise<void> {
+  globalCache.__bioFirstStart ??= teacherAccountOf().then((account) => account.firstStart(site));
+  globalCache.__bioFirstStart.catch(() => (globalCache.__bioFirstStart = undefined));
+  return globalCache.__bioFirstStart;
+}
+
+/**
+ * Forgets the app, so the next call to app() reads the settings from the environment again
+ * (and first start runs again). Part of this module's interface for whoever changes the
+ * environment while running (the tests do).
  */
 export function resetApp() {
   globalCache.__bioApp = undefined;
+  globalCache.__bioFirstStart = undefined;
 }
 
 /**

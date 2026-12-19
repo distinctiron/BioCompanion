@@ -1,4 +1,4 @@
-import { app, personFromSession, signInCookie, siteOf, startPage, teacherAccountOf } from "./app-context";
+import { personFromSession, signInCookie, siteOf, startPage, teacherAccountOf } from "./app-context";
 import { readCookie } from "./cookies";
 import { SESSION_COOKIE } from "./session";
 
@@ -63,17 +63,4 @@ export async function register(req: Request) {
 export async function recovery(req: Request) {
   const result = await (await teacherAccountOf()).requestRecovery(await siteOf(req));
   return result === "sent" ? json({ ok: true }) : json({ error: "tooManyRecoveryRequests" }, 429);
-}
-
-/** On first start (the first time Login is shown), the Teacher is emailed a setup link. */
-const started = globalThis as unknown as { __bioFirstStart?: Promise<void> };
-export async function firstStart(headers: Headers): Promise<void> {
-  started.__bioFirstStart ??= (async () => {
-    await app();
-    await (await teacherAccountOf()).firstStart(await siteOf(headers));
-  })().catch((e) => {
-    started.__bioFirstStart = undefined;
-    throw e;
-  });
-  return started.__bioFirstStart;
 }
