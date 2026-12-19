@@ -15,7 +15,9 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   const q = await searchParams;
   const period = q.period === "week" || q.period === "month" ? q.period : "all";
   const since = period === "all" ? 0 : Date.now() - (period === "week" ? 7 : 30) * 86_400_000;
-  const scored = exerciseRows.filter((e) => e.score !== null && (!since || (e.at !== null && new Date(e.at).getTime() >= since)));
+  const inPeriod = exerciseRows.filter((e) => !since || (e.at !== null && new Date(e.at).getTime() >= since));
+  const done = inPeriod.filter((e) => e.score !== null || e.awaiting); // Awaiting marking counts as Done
+  const scored = inPeriod.filter((e) => e.score !== null);
   const recent = subjects
     .flatMap((s) => s.modules.flatMap((m) => [...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]).map((e) => ({ ...e, subject: s.subject })))
     .filter((e) => e.at !== null)
@@ -36,7 +38,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
         <button type="submit" className="btn ghost small">{t.showPeriod}</button>
       </form>
       <div className="grid stats">
-        <div className="tile"><span className="muted">{t.exercisesCompleted}</span><strong className="stat" data-testid="completed">{scored.length}</strong></div>
+        <div className="tile"><span className="muted">{t.exercisesCompleted}</span><strong className="stat" data-testid="completed">{done.length}</strong></div>
         <div className="tile"><span className="muted">{t.averageScore}</span><strong className="stat" data-testid="average">{average === null ? "–" : `${average}%`}</strong></div>
         <div className="tile"><span className="muted">{t.subjectsInProgress}</span><strong className="stat" data-testid="subjects-in-progress">{subjects.filter((s) => !s.done && s.modules.some((m) => m.started)).length}</strong></div>
       </div>
@@ -50,7 +52,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                 <tr key={e.id}>
                   <td><Link href={`/catalog/${e.subject.id}/exercises/${e.id}`} className="link">{e.title}</Link></td>
                   <td>{e.subject.title}</td>
-                  <td>{e.score}%</td>
+                  <td>{e.awaiting ? t.awaitingMarking : `${e.score}%`}</td>
                   <td className="muted">{formatDateTime(e.at!, lang)}</td>
                 </tr>
               ))}
@@ -87,7 +89,8 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   <li key={e.id} className="row-item">
                     <Link href={`/catalog/${s.subject.id}/exercises/${e.id}`} className="link">{t.exercise}: {e.title}</Link>
                     <span className="spacer" />
-                    <span className={`badge ${e.score === 100 ? "ok" : "warn"}`}>{e.score === null ? t.notAttempted : `${e.score}%`}</span>
+                    {e.aiMarked && <span className="badge info">{t.aiMarked}</span>}
+                    <span className={`badge ${e.score === 100 ? "ok" : "warn"}`}>{e.awaiting ? t.awaitingMarking : e.score === null ? t.notAttempted : `${e.score}%`}</span>
                   </li>
                 ))}
               </ul>

@@ -12,9 +12,12 @@ import { teacherAccount, type Site, type TeacherAccount } from "./teacher-accoun
 import { CHECK_TEACHER_EMAIL } from "./check/seed";
 import { REQUEST_ORIGIN_HEADER } from "./request-origin";
 import { serverLog } from "./server/log";
+import { outsideServices as guardedServices, type OutsideServices as GuardedServices } from "./server/outside/services";
+import { exercises } from "./exercises";
+import { shortAnswerMarker } from "./marking";
 
 /** What every request stands on: the settings, the database and the outside services. */
-export type App = { settings: Settings; db: Database; services: OutsideServices };
+export type App = { settings: Settings; db: Database; services: OutsideServices; outside: GuardedServices };
 
 const globalCache = globalThis as unknown as { __bioApp?: Promise<App>; __bioFirstStart?: Promise<void>; __bioClockOffset?: number };
 
@@ -50,13 +53,21 @@ export async function siteOf(req: Request | Headers): Promise<Site> {
   return { origin: new URL(own).origin };
 }
 
+/** The Exercises, with short answers marked by the AI behind the Guard. */
+export async function exerciseStore() {
+  const { db, outside } = await app();
+  return exercises(db, shortAnswerMarker(outside.ai));
+}
+
 export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
     const settings = readSettings();
     const db = settings.checkMode ? await openCheckDatabase() : await openPostgres(settings.databaseUrl!);
     const services = outsideServices(settings);
     if (settings.checkMode) await seedMedia(db, services.media, settings.sessionSecret);
-    return { settings, db, services };
+    // The Guard and the models behind it: stand-ins in check mode (records kept in memory), the real ones with the database's records otherwise.
+    const outside = guardedServices(settings.checkMode ? { FACTORY_CHECK: "1" } : process.env, settings.checkMode ? {} : { db: { query: async <T>(text: string, params?: unknown[]) => ({ rows: await db.query<T>(text, params) }) } });
+    return { settings, db, services, outside };
   })();
   globalCache.__bioApp.catch(() => (globalCache.__bioApp = undefined));
   return globalCache.__bioApp;

@@ -12,7 +12,7 @@ const keep = (form: FormData) => {
   const one = (k: string) => text(form.get(k));
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
-    correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)),
+    correctFeedback: one("correctFeedback"), modelAnswer: one("modelAnswer"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)),
   }));
 };
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v : ""; }
@@ -43,7 +43,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } else {
     const input = exerciseInput({
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
-      options: form.getAll("option"), correct: form.get("correct"), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
+      options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
     if (!input.ok) return refused(req, form, id, back, exercise?.id, input.error, inFactory(settings));
     if (exercise) {

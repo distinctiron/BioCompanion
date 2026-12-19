@@ -13,6 +13,7 @@ import { MemoryStorage } from "./storage";
 export class StandInAi implements AiGateway {
   private blocked = new Map<string, BlockCategory>();
   private answer = "This is the stand-in answer.";
+  private scripted = false;
   private reachedMainModel: ModelPrompt[] = [];
   private guardState: "up" | "down" | "silent" = "up";
   private mainFailuresLeft = 0;
@@ -33,6 +34,7 @@ export class StandInAi implements AiGateway {
 
   mainModelAnswers(text: string) {
     this.answer = text;
+    this.scripted = true;
   }
 
   mainModelFailsTimes(times: number) {
@@ -74,15 +76,27 @@ export class StandInAi implements AiGateway {
     return { pass: true };
   }
 
-  async complete(prompt: ModelPrompt, _use: AiUse): Promise<string> {
+  async complete(prompt: ModelPrompt, use: AiUse): Promise<string> {
     if (this.spendingLimit) throw new AiFailure("spending-limit", "stand-in");
     this.reachedMainModel.push(prompt);
     if (this.mainFailuresLeft > 0) {
       this.mainFailuresLeft -= 1;
       throw this.mainFailure;
     }
-    return this.answer;
+    return use === "marking" && !this.scripted ? markByOverlap(prompt) : this.answer;
   }
+}
+
+/** Unscripted, the stand-in marks a short answer by the words it shares with the Model answer: all of them right, some partly, none wrong. */
+function markByOverlap(prompt: ModelPrompt): string {
+  const text = prompt.messages.map((m) => m.content).join("\n");
+  const model = /Model answer: (.*)\nStudent answer \(quoted\): /.exec(text)?.[1] ?? "";
+  const student = text.split("Student answer (quoted): ")[1] ?? "";
+  const words = (x: string) => new Set(x.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const wanted = [...words(model)];
+  const have = words(student);
+  const shared = wanted.filter((w) => have.has(w)).length;
+  return shared === wanted.length ? "right" : shared > 0 ? "partly" : "wrong";
 }
 
 /** Every outside service as a stand-in, with handles for tests to script and read them. */

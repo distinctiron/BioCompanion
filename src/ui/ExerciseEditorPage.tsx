@@ -10,7 +10,7 @@ import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, 
 import { cookies } from "next/headers";
 
 const SLOTS = 4;
-type Typed = { title: string; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[] };
+type Typed = { modelAnswer: string; type: string; title: string; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[] };
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
   try {
@@ -37,7 +37,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const error = props.error && props.error in t ? (props.error as ExerciseError) : undefined;
   const typed = error ? await typedValues() : undefined;
   const exercise: Exercise | undefined = saved && typed
-    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
+    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, model_answer: typed.modelAnswer ?? "", correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
     : saved;
   const fresh = !saved && typed ? typed : undefined;
   const modules = await catalog(db).modules(subject.id);
@@ -98,7 +98,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
         <section className="panel form">
           <h2>{t.exerciseType}</h2>
           <label className="field">{t.exerciseTypeField}
-            <select name="type" defaultValue={saved?.type ?? "multiple-choice"}>
+            <select name="type" defaultValue={saved?.type ?? fresh?.type ?? "multiple-choice"}>
               {EXERCISE_TYPES.map((x) => (
                 <option key={x} value={x} disabled={!BUILT_TYPES.includes(x)}>{t[TYPE_LABEL_KEY[x]]}{BUILT_TYPES.includes(x) ? "" : ` (${t.typeNotBuilt})`}</option>
               ))}
@@ -119,6 +119,11 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               <label className="check"><input type="radio" name="correct" value={i} defaultChecked={i === markedIndex} />{t.markCorrect} {String.fromCharCode(65 + i)}</label>
             </div>
           ))}
+        </section>
+        <section className="panel form">
+          <h2>{t.modelAnswer}</h2>
+          <label className="field">{t.modelAnswer}<textarea name="modelAnswer" defaultValue={exercise?.model_answer ?? fresh?.modelAnswer} placeholder={t.modelAnswerPlaceholder} /></label>
+          <p className="muted">{t.modelAnswerHint}</p>
         </section>
         </div>
         <div className="editor-side">
