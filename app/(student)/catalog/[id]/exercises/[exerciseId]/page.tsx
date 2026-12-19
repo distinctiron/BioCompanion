@@ -7,21 +7,23 @@ import { app, library } from "@/app-context";
 import { LabelBoard } from "@/ui/LabelBoard";
 import { exercises } from "@/exercises";
 import { cookies } from "next/headers";
+import { flags } from "@/flags";
 
 /**
  * Exercise: a Published Exercise a Student answers. The page is given the question and the option
  * texts only; the result shows the score and which parts were right or wrong, never the answer.
  */
-export default async function ExercisePage({ params, searchParams }: { params: Promise<{ id: string; exerciseId: string }>; searchParams: Promise<{ choose?: string; rephrase?: string }> }) {
+export default async function ExercisePage({ params, searchParams }: { params: Promise<{ id: string; exerciseId: string }>; searchParams: Promise<{ choose?: string; rephrase?: string; flag?: string }> }) {
   const me = await requireRole("Student");
   const { t } = await labels(me);
   const { id, exerciseId } = await params;
-  const { choose, rephrase } = await searchParams;
+  const { choose, rephrase, flag: flagError } = await searchParams;
   const x = exercises((await app()).db);
   const view = await x.forStudent(exerciseId);
   if (!view || view.subject.id !== id) notFound();
   const { exercise, subject, module, lesson } = view;
   const result = await x.latest(me.id, exerciseId);
+  const flag = result ? await flags((await app()).db).forExercise(me.id, exerciseId) : undefined;
   const lib = await library();
   const picture = exercise.visualizationId ? await lib.get(exercise.visualizationId) : undefined;
   const pictureUrl = picture?.kind === "image" ? (await lib.link(picture.id)).url : undefined;
@@ -66,6 +68,17 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           )}
           {result.feedback && <p>{result.feedback}</p>}
           {result.reasoning && <p className="muted">{t.yourReasoning}: {result.reasoning}</p>}
+          {flag && (
+            <p><span className={`badge ${flag.status === "changed" ? "ok" : "info"}`}>{flag.status === "waiting" ? t.flagWaiting : flag.status === "kept" ? t.flagKept : t.flagChanged}</span></p>
+          )}
+          {flag?.note && <p className="muted">{flag.note}</p>}
+          {flagError && <p role="alert" className="alert warning">{t.flagRefused}</p>}
+          {result.aiMarked && !result.awaiting && !flag && (
+            <form action={`/api/exercises/${exercise.id}/flag`} method="post" className="form">
+              <label className="field">{t.flagNote}<textarea name="note" maxLength={1000} /></label>
+              <div className="actions"><button type="submit" className="btn ghost">{t.flagMark}</button></div>
+            </form>
+          )}
           <p className="muted">{t.answersNotShown}</p>
         </section>
       )}

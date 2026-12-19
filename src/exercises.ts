@@ -127,10 +127,13 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
   /** One row of the attempts table, as written. */
   type AttemptRow = { personId: string; exerciseId: string; answers: { choice: number } | { text: string } | Record<string, string>; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
-  const storeAttempt = (r: AttemptRow) =>
-    db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
+  const storeAttempt = async (r: AttemptRow) => {
+    // A retry withdraws the open Flag on the earlier Attempts.
+    await db.query("DELETE FROM flags WHERE status = 'waiting' AND attempt_id IN (SELECT id FROM attempts WHERE person_id = $1 AND exercise_id = $2)", [r.personId, r.exerciseId]);
+    return db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
       newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
     ]);
+  };
   /** A short answer: equal to the Model answer it is right without the AI; else the AI marks it, or it is saved Awaiting marking. */
   const submitShortAnswer = async (e: PublishedExercise, personId: string, raw: string, reasoning: string): Promise<AttemptResult | "no-answer" | "blocked"> => {
     const text = raw.trim();

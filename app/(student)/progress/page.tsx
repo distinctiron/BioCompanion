@@ -4,6 +4,7 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { studentProgress } from "@/progress";
+import { flags } from "@/flags";
 import { formatDateTime } from "@/i18n/format";
 
 /** Progress: the Student's own Scores, and what is Done per Subject, Module and Lesson. */
@@ -11,6 +12,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   const me = await requireRole("Student");
   const { t, lang } = await labels(me);
   const subjects = await studentProgress((await app()).db, me.id);
+  const myFlags = await flags((await app()).db).forStudent(me.id);
   const exerciseRows = subjects.flatMap((s) => s.modules.flatMap((m) => [...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]));
   const q = await searchParams;
   const period = q.period === "week" || q.period === "month" ? q.period : "all";
@@ -60,6 +62,20 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           </table>
         </div>
       )}
+      <section className="panel" aria-label={t.flaggedShortAnswers}>
+        <h2>{t.flaggedShortAnswers}</h2>
+        {myFlags.length === 0 ? <p className="muted">{t.noFlagsYet}</p> : (
+          <ul className="rows">
+            {myFlags.map((f) => (
+              <li key={f.exerciseId + f.status} className="row-item">
+                <Link href={`/catalog/${f.subjectId}/exercises/${f.exerciseId}`} className="link">{f.title}</Link>
+                <span className="spacer" />
+                <span className={`badge ${f.status === "changed" ? "ok" : "info"}`}>{f.status === "waiting" ? t.flagWaitingShort : f.status === "kept" ? t.flagKept : t.flagChanged}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <h2>{t.exercisesBySubject}</h2>
       {subjects.length === 0 && <p className="muted">{t.noProgressYet}</p>}
       {subjects.map((s) => (
