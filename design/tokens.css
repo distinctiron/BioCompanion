@@ -1,0 +1,11 @@
+/* Colours and fonts from the design track of The Factory. */
+:root {
+  --bg: #F7F9F5;
+  --surface: #FFFFFF;
+  --text: #1E2A24;
+  --muted: #5B6B63;
+  --brand: #2E7D5B;
+  --accent: #C98A2B;
+  --font-heading: "Outfit", system-ui, sans-serif;
+  --font-body: "Outfit", system-ui, sans-serif;
+}

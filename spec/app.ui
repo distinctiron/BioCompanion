@@ -1,0 +1,1551 @@
+app "Biology Companion"
+role Student "Browses subjects, studies visualizations, does exercises and asks questions"
+role Teacher "Builds the catalog, uploads visualizations, writes exercises, builds simulations natively and uses question trends for curriculum insights"
+flow "Browse the catalog and open a subject (accepted)" as Student
+  step "Sign in" -> Login
+  step "Browse subjects" -> Catalog
+  step "Open a subject" -> SubjectDetail
+flow "Complete an interactive exercise (accepted)" as Student
+  step "Open a subject" -> SubjectDetail
+  step "Open a lesson or exercise" -> Exercise
+  step "Run the exercise" -> Exercise
+  step "See progress" -> Progress
+flow "Ask a question (accepted)" as Student
+  step "Click Assistant pinned at the bottom of the left panel" -> AssistantLauncher
+  step "Ask a question in the modal panel" -> AssistantModalInput
+  step "View the instant answer in the modal" -> AssistantModalAnswer
+  step "Find past answers later" -> Questions
+flow "Build a subject in the catalog (accepted)" as Teacher
+  step "Sign in" -> Login
+  step "Organize modules" -> CatalogEditor
+  step "Write the lesson text and embed content" -> CatalogEditor
+  step "Upload a visualization" -> MediaUpload
+flow "Add an interactive exercise (accepted)" as Teacher
+  step "Open the catalog editor" -> CatalogEditor
+  step "Choose an exercise type and write it" -> ExerciseEditor
+  step "Tie it to a module or lesson" -> ExerciseEditor
+  step "Configure the chosen type's settings" -> ExerciseEditor
+  step "Build a simulation if that type is chosen" -> SimulationBuilder
+  step "Pair the exercise with questions" -> ExerciseEditor
+flow "Browse the catalog, open a subject, and open a lesson (accepted)" as Student
+  step "Sign in" -> Login
+  step "Browse subjects" -> Catalog
+  step "Open a subject" -> SubjectDetail
+  step "Open a lesson" -> Lesson
+flow "Explore a visualization (accepted)" as Student
+  step "Open a subject" -> SubjectDetail
+  step "View the visualization" -> Visualization
+flow "Join the class" as Student
+  step "Open the invite or enter the join code" -> JoinClass
+  step "Create an account" -> SignUp
+  step "Arrive at the course catalog" -> Catalog
+flow "Use question trends for curriculum insights (accepted)" as Teacher
+  step "See the questions students ask, grouped by area" -> QuestionQueue
+  step "Explore grouped themes and gaps" -> QuestionQueue
+  step "Ask the curriculum assistant for insights" -> QuestionQueue
+  step "Draft a lesson from a group of questions" -> QuestionQueue
+  step "Edit and publish the draft lesson" -> CatalogEditor
+flow "Set up the class and invite students" as Teacher
+  step "Create the class" -> ClassSetup
+  step "Share the join code or invite links" -> InviteStudents
+  step "See who has joined" -> ClassRoster
+flow "Remove or unpublish a subject" as Teacher
+  step "Find the subject" -> CatalogEditor
+  step "Unpublish or delete it" -> CatalogEditor
+flow "See how the class is doing" as Teacher
+  step "Open Class progress" -> ClassProgress
+  step "See where the class is struggling" -> ClassProgress
+flow "Remove a student from the class" as Teacher
+  step "Open the class roster" -> ClassRoster
+  step "Choose the student and remove them" -> ClassRoster
+  step "Confirm that this deletes their account and everything they stored" -> ClassRoster
+flow "Delete a visualization from the library" as Teacher
+  step "Find the visualization in the library" -> MediaUpload
+  step "Choose to delete it" -> MediaUpload
+  step "See the lessons where it is used and confirm" -> MediaUpload
+flow "Generate a visualization with the assistant (Milestone 1)" as Teacher
+  step "Open the local generation studio, no sign-in" -> GenerationStudio
+  step "Describe the visualization to the assistant" -> GenerationStudio
+  step "Preview it as a student would" -> GenerationStudio
+  step "Approve the draft or ask for changes" -> GenerationStudio
+flow "Generate an interactive exercise with the assistant (Milestone 1)" as Teacher
+  step "Pick an exercise type and describe it" -> GenerationStudio
+  step "Preview and try the exercise" -> GenerationStudio
+  step "Approve the draft or ask for changes" -> GenerationStudio
+flow "Give feedback on the prototype (Milestone 1)" as Teacher
+  step "Rate a generated draft and leave feedback" -> GenerationStudio
+assumptions
+  suggest flow "See where students are struggling" role=Teacher why="Teachers have no way to see which subjects their students find hard or how they score on exercises, so they can't tell who needs help" declined
+    step "Open the class overview" -> ClassProgress
+    step "See which subjects students find hard and how they scored on exercises" -> ClassProgress
+    step "Open one student's results" -> StudentProgress
+  suggest step "Mark the subject as hard to come back to it" -> SubjectDetail in="Browse the catalog, open a subject, and move through modules" after="Open a subject" why="Students can't flag the subjects they struggle with, so they have no quick way back to them and the teacher can't see them" declined
+  assume "The person is the only teacher and has the only teacher access. Students get in only with a class code or invite link that the teacher hands out, and nobody can sign up openly or choose teacher access" settled
+    by "The person added the suggested flows 'Join the class' and 'Set up the class and invite students', in which students join only with the teacher's code or link and 'only you have teacher access'"
+  assume "An LLM assistant answers each student question instantly. Each student sees only their own questions and answers. The teacher reviews the assistant's answers in the question queue and can correct or add to them" settled
+    by "Questions are answered instantly by an LLM assistant so students get immediate answers and can ask anything without feeling judged; students can see their own questions and answers, and the teacher reviews and can correct the assistant's answers in the question queue."
+  assume "Exercises come in many types that the teacher picks in the Exercise editor, among them quick knowledge checks, visualization-based exercises and simulations, and each exercise is tied to a module or to one of its lessons" settled
+    by "Simulations are supported as exercise variations, alongside quick knowledge checks and visualization-based exercises, and exercises should be tied to modules and lessons rather than limited to uploads plus four fixed question types."
+  assume "Each student's exercise results stay private to that student; the teacher sees no individual scores. The teacher does see class-wide aggregates: how the class is doing overall, where students are struggling, and how far along they are" settled
+    by "Each student's exercise results stay private to that student for now; the teacher sees only class-wide aggregates: how the class is doing overall, where students are struggling, and how far along they are, with no individual names or scores."
+    by "The person said 'Let it stay private to them for now, but the teacher should be able to see aggregates, ie how is the class doing, where are they struggling, how far along are they, etc'"
+  assume "The app's pages are available in English and Danish. Year levels are not a fixed list: wherever a level is set (a subject's Level in the catalog editor, a class's Year level in class setup), the teacher types it freely, such as 'Year 9', 'A-Level', '1.g', '2.g' or '3.g'" settled
+    by "The app supports English and Danish, and year or level labels are not fixed: the teacher names levels freely (e.g. Year 9, A-Level, 1.g, 2.g, 3.g)."
+    by "The person said 'It should support english and danish, but should be agnostic in terms of if label it year 9, year 10, A-level, 1.g,, 2.g, 3.g, etc'"
+  assume "The catalog exists only in this app and the teacher builds it by hand; it is not taken from a school course catalog or learning platform" why="Pulling subjects from an existing catalog would replace the catalog editor with an import that keeps both in step"
+  assume "Students go from the subject page straight into the lesson they want; there is no separate page for a module in between" settled
+    by "The person said they don't want 'one page for subjects, one for modules, and then one for lessons' and want to get into 'the specific lesson that I want quite fast'"
+  assume "Students can open any lesson in any order; nothing is locked" why="Locking, as the subject page's 'Locked' entry shows, needs an unlock rule and a teacher setting for it"
+  assume "Every exercise type except short answer is scored automatically against what the teacher set in the editor: the marked option, the correct labels and their spots, the correct order or the marked area. A simulation is scored through the questions placed beside it, and the 'Explain your reasoning' box is for the student only and is not scored" why="Scoring the reasoning box, or what a student did inside a simulation, would need AI or teacher marking for those too"
+  assume "Every student sees every published subject. The level filter on the Catalog lists the level labels the teacher typed for subjects, and it narrows the list only when the student picks one. It never limits which subjects a student can open" why="Showing each student only their year's subjects would need a year or class on every student account"
+  assume "A lesson is like an article: written text blocks with visualizations and exercises placed inside it in the order the teacher sets, written and arranged in the lesson editor of the catalog editor" settled
+    by "Lessons can include both written text and a visualization with exercises, so the catalog editor needs a lesson text editor and support for embedding visualizations and exercises inside the lesson content."
+  assume "Modules stay only as accordion groups on the subject page, with their lessons and exercises listed underneath; there is no separate page for a module, and the teacher still creates and orders modules in the catalog editor" settled
+    by "The person said 'it's fine that we have accordions with, you know, sub-structure underneath them, but not separate pages'"
+  assume "The teacher never replies to students' questions; the 'Answer student questions' flow and its 'Reply to a question' step are removed" settled
+    by "Teachers do not reply to individual questions. They may see an overview of question trends by area, but they do not handle questions one by one; the assistant handles answers and teachers only use aggregated insights."
+    by "The person said 'I don't think that the question should have anything to kind of do with the teacher'"
+  assume "The assistant answers from general biology knowledge, not only from the teacher's own material. It knows which page it was opened from (subject, lesson, exercise or visualization), can read the student's own progress, and knows the app's pages. The student just types a question, so the 'Context' picker on the Assistant panel goes" why="Answering only from the teacher's lessons would mean giving the assistant every published item and having it decline the rest, and a context picker adds a step to the assistant the person called too complicated"
+  assume "Students reach a module's or lesson's exercises from the subject page and the lesson page, with no module page in between; the 'Choose a module or lesson' step and the ModuleDetail page go" why="Keeping a module page puts a click between subject and lesson that the person asked to remove, and the module page needs its own exercise list" against="The flow 'Complete an interactive exercise' now goes through a ModuleDetail page and the Lesson page links 'Back to module', while the person said they don't want 'one page for subjects, one for modules, and then one for lessons' (recorded as settled)" settled
+    by "Confirmed by the person"
+  assume "A lesson counts as done when all of its exercises are done, and a lesson with no exercises counts as done once the student has opened it. A module counts as done when all of its lessons are done" why="Counting a lesson as done once it is opened, or letting the student mark it done, would need a different way to track progress on the subject page and the Progress page"
+  assume "The assistant is a short conversation in which the student can ask follow-up questions; each conversation is saved to the student's past questions and counted in the teacher's most-asked overview under the subject or lesson it was asked from, whether it is about biology, progress or finding their way around the app" why="Single one-off questions would need no conversation history, and keeping progress or navigation questions out of the teacher's overview would need the app to sort questions by kind"
+  assume "The sidebar Assistant is for students only. The teacher has two assistants: the curriculum assistant on the Question trends page, which works from students' questions and can draft a lesson with suggested exercises, and the simulation assistant in the simulation builder. There is no general assistant on the other teacher pages" why="A general teacher assistant would need its own context on every teacher page and would have to answer questions about the editors"
+  assume "The teacher only gets an overview of which questions and which subjects or lessons are asked about most. The teacher cannot correct or add to the assistant's answers, so the correction box and the 'Correct or add to an answer' step go" settled
+    by "The person said 'the questions is not something the teacher needs to look at individually', and answered that teachers 'do not handle questions one by one; the assistant handles answers and teachers only use aggregated insights'"
+  assume "Teachers build simulations in the app by describing them to an AI assistant that writes the simulation for them ('vibe coding'), not by combining entities with behaviors picked from a fixed list. A simulation is one exercise type, placed in a module or lesson like any other exercise, and it can model a broad range of things, such as the small evolution world the person described" settled
+    by "Teachers create simulations by describing them in plain words to an AI assistant that writes the simulation for them (vibe coding); the simulation exercise type is very broad and can cover almost any biological model, such as evolution over many generations, and the result fits into a module like any other exercise."
+    by "The person said 'Teachers should be able to vibe code simulations with assistants that can fit into a module, ie the simulation which I told is simply just an exercise type should be very broad and capture a lot'"
+  assume "Adding an exercise does not always mean building a simulation. The teacher picks the exercise type first, and the simulation builder steps apply only when that type is Simulation. Other interactive types, such as labelling a diagram, ordering, knowledge checks and visualization-based exercises, are made in the exercise editor alone" settled
+    by "The person said 'I don't want to tie it specifically for simulations. That's just one kind… we can have different, you know, exercise types and simulation would be one', and approved the reworked 'Add an interactive exercise' flow"
+  assume "The first version ships with the seven exercise types listed in the Exercise editor: quick knowledge check, multiple choice, label the diagram, short answer, ordering, visualization-based and simulation. More types are added later by the app's makers in new versions; teachers cannot invent their own exercise types in the app" settled
+    by "Confirmed by the person"
+    by "Asked whether the first version comes with these seven fixed types, with simulation as the open-ended one and new types added later by the app's makers and not by teachers, the person said 'yes'"
+  assume "The teacher does not review or correct single assistant answers. The assistant's answers stand as given, and the 'Review assistant answers' flow and its correction box are gone" settled
+    by "The person said 'I don't think that they should review an assistant answer. The assistant answers what it does, and we assume that that's correct'"
+  assume "The teacher sees the actual questions students asked, grouped by subject, lesson and theme, with how often each was asked, but never who asked them; the curriculum assistant works from these questions" why="Showing only counts and topic names, as the Question trends page does now, gives the teacher and their assistant none of the students' actual wording to work from" against="The person said 'I want the teacher to be able to see the specific questions getting asked', but the accepted flow 'Use question trends for curriculum insights (accepted)' and the Question trends page show only aggregated counts, with notes that 'no single questions … are shown' and that the assistant 'works only from aggregated trend data'" settled
+    by "Confirmed by the person"
+  assume "From a group of related questions, the curriculum assistant drafts a new lesson with suggested exercises. The draft opens in the catalog editor for the teacher to change and publish" settled
+    by "Confirmed by the person"
+    by "Asked whether the curriculum assistant should draft a new lesson with suggested exercises from a group of related questions and open it in the catalog editor for the teacher to change and publish, the person said 'Yes that is fine'"
+  assume "On every student page the Assistant is anchored at the bottom of the left menu panel, pinned to the bottom of the viewport, apart from the menu items rather than as the last item in their list, as it was shown before the last change. It opens as a modal over the current page" settled
+    by "The Assistant is pinned at the bottom of the left sidebar panel, at the bottom of the viewport, separate from the menu items, as it was originally shown; it opens as a modal over the current page."
+  assume "The teacher's account is created once when the app is set up; there is no teacher sign-up, so the 'Create an account' link and the 'Continue as teacher' button on the Login page go" why="A teacher sign-up page would reopen teacher access to anyone, which the settled class-code rule rules out"
+  assume "The teacher has one class: every student joins the same class with the same code and sees the same catalog, roster and question trends" why="Several classes, as the class name 'Group B' hints, would need a class switcher and a separate roster, code and trends view for each class"
+  assume "Unpublishing hides a subject from students but keeps their progress and past questions on it. Deleting a subject also removes its lessons, exercises and students' progress on it, while their past assistant conversations stay in My questions" why="Keeping progress on deleted subjects, or wiping past conversations with them, would change what the Progress and My questions pages show afterwards"
+  assume "There is no separate module page. Modules stay as accordion groups on the subject page with their lessons and exercises underneath, so the 'Open a module' step and the ModuleDetail page go" why="Keeping a module page puts the extra click between subject and lesson back in, and the page needs its own lesson, visualization and exercise lists kept in step with the subject page" against="The person just answered 'Yes… Link it' when the guide asked whether to link the leftover module page into a flow or remove it. Flow 1 now ends with 'Open a module' -> ModuleDetail, and the subject page's accordion modules open that page. This goes against the e68, e75 and e81, where the person said 'let's remove the module page. Altogether… not separate pages'" settled
+    by "Confirmed by the person"
+  assume "Students are told that the teacher sees the questions they ask the assistant without their name, and that their exercise results count toward class-wide figures without their name. The sign-up page's 'Only you can see your exercise results and questions' is reworded so it no longer promises that the questions are private, and says that only the student sees their own individual results"
+    by "The person said results 'stay private to them for now, but the teacher should be able to see aggregates'"
+  assume "The teacher's aggregate view shows class-wide figures for each subject, lesson and exercise: average score, share of students who got it right, and average completion. It never names a student or lists students by result, and the class roster keeps showing only who has joined" why="Showing per-student rows or names next to results would go back on the person's 'let it stay private to them', and leaving out per-exercise figures would not show the teacher where students struggle"
+  assume "Students can retry any exercise as often as they like. The class figures on Class progress use each student's latest attempt, and 'Avg retries' counts how many extra attempts students made on average" why="Allowing only one attempt, or scoring by the best or first attempt, would change the Exercise page, the student's Progress page and every class-wide average"
+  assume "Each student and the teacher choose their own language, English or Danish, for the app's pages. The subjects, lessons and exercises the teacher writes appear in whatever language the teacher wrote them in, once, with no second language version. The assistant answers in the language the student writes in" why="Requiring an English and a Danish version of every lesson and exercise would double the catalog editor and need a rule for what students see when one version is missing"
+  assume "In the simulation builder the teacher describes the simulation to the assistant, watches it run in a preview, and asks for changes until it is right, then saves it to the exercise. Students only run the finished simulation and change the settings the teacher chose to leave adjustable. Questions placed beside it in the exercise editor still score it" why="If students could also prompt the assistant to change a simulation, or the teacher had to edit the generated code by hand, the Exercise page and the builder would be built differently"
+  assume "A lesson the curriculum assistant drafts is placed as a draft in the subject and module its questions came from. The teacher can move it to another module, edit it, publish it or discard it in the catalog editor. Its suggested exercises are drafts too and reach students only when the lesson is published" why="Making the teacher pick a place before drafting, or publishing the suggested exercises apart from the lesson, would change the draft step on Question trends and the draft section in the catalog editor"
+  assume "The AI marks every short answer as soon as the student checks it. The only short answers that wait for the teacher are ones a student has flagged, so the result card's note about a short answer 'saved and shown as waiting to be marked' goes" why="If answers the AI is unsure about waited for the teacher, Flagged answers would become a marking queue for unflagged answers too, and scores would stay open until the teacher marks them" against="An earlier answer in the implementation questions had the result card show a short answer 'saved and waiting to be marked, with the score coming once it is marked'. That answer was given when short answers were still checked against a list of accepted answers" settled
+    by "Confirmed by the person"
+  assume "In the full app the teacher makes visualizations and exercises of every type with the same assistant as in the generation studio, alongside uploading files and writing exercises by hand. Everything an assistant makes needs the teacher's explicit approval before students can see it, including simulations and drafted lessons" why="If the assistant stays a prototype-only tool, the catalog editor, media library and exercise editor stay as they are, and only simulations are built with an assistant" against="The person called creating visualizations and interactive exercises with an LLM 'very, very key'. Outside the Milestone 1 GenerationStudio, though, the plan only lets the teacher upload visualizations as files on MediaUpload and write exercises other than simulations by hand in ExerciseEditor, and the simulation builder saves to the exercise with no approval step" settled
+    by "Confirmed by the person"
+  assume "A visualization the assistant generates is an interactive diagram that the assistant builds as code, like a simulation. Its parts can be labelled, highlighted and clicked, and it can be animated, but it is not a 3D model file, a photo-like image or a video" why="Generating images, 3D models or video would need different AI models, and the result would be files for the media library rather than something that runs in the page" settled
+    by "Confirmed by the person"
+  assume "Short answers are marked by AI, which compares the student's answer with the teacher's single model answer by meaning. The student sees that the mark came from AI and can flag it as wrong. The teacher sees flagged answers without the student's name and keeps or changes the mark with a comment. The student then sees the outcome on the exercise and on Progress" settled
+    by "In the implementation questions the person chose a single model answer that the AI compares by meaning, a button to flag an AI mark as wrong, and a Flagged answers page where the teacher keeps or changes the mark without seeing the student's name"
+  assume "In Milestone 1 the teacher keeps approved drafts in a list inside the generation studio and can reopen them there. Nothing is carried into the full app's library or catalog automatically" why="Carrying approved drafts over would need an export from the studio and an import into the shared library and exercise editor"
+  assume "When the teacher deletes a visualization, the confirmation also lists the exercises built on it (label the diagram, visualization-based). Deleting it takes those exercises away from students until the teacher picks another visualization for them" why="Deleting silently would leave exercises whose marked spots and areas point at nothing; blocking the delete instead would need a different confirmation"
+  assume "When a student's account is deleted, whether by the student or by the teacher removing them, their conversations also leave Question trends and their results leave the Class progress figures, the same as when a single conversation is deleted" why="Keeping a deleted student's questions and results in the class views would need them stored apart from the account and would go against what My account tells the student"
+design
+  ambition "quiet"
+  feel "scientific, minimalistic, clean"
+  avoid "corporate"
+  audience "Teacher and students"
+  brand "Create a simple logo inspired by a stylised plant"
+  brief locked
+  palette "Lab Morning" bg=#F7F9F5 surface=#FFFFFF text=#1E2A24 muted=#5B6B63 brand=#2E7D5B accent=#C98A2B locked
+  fonts "Outfit" heading="Outfit" body="Outfit" locked
+flow "Delete a past conversation" as Student
+  step "Open My questions" -> Questions
+  step "Choose a conversation" -> Questions
+  step "Delete it and confirm" -> Questions
+flow "Manage my account" as Student
+  step "Open My account from the side menu" -> MyAccount
+  step "Change the app language" -> MyAccount
+  step "Download my data" -> MyAccount
+  step "Delete my account after confirming" -> MyAccount
+flow "Flag an AI-marked short answer" as Student
+  step "See the short answer marked by AI" -> Exercise
+  step "Flag the mark as wrong" -> Exercise
+  step "See that it is waiting for the teacher's review" -> Exercise
+  step "See the teacher's decision on the flagged mark" -> Exercise
+flow "Review flagged short answers" as Teacher
+  step "Open the flagged answers" -> FlaggedAnswers
+  step "Read a flagged answer without the student's name" -> FlaggedAnswers
+  step "Keep or change the mark" -> FlaggedAnswers
+flow "Preview content as a student" as Teacher
+  step "Open a lesson or exercise, including a draft" -> CatalogEditor
+  step "Press Preview" -> CatalogEditor
+  step "Try the lesson as a student would, nothing saved or counted" -> Lesson
+  step "Try the exercise as a student would, nothing saved or counted in Class progress" -> Exercise
+screen Login
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "Sign out" icon=log-out -> Login
+  column center
+    icon "leaf"
+    heading "Welcome back"
+    text "Sign in to continue to your biology subjects"
+  form
+    input "Email" "you@school.edu" email
+    input "Password" password
+    checkbox "Remember me"
+    button "Sign in" primary -> Catalog
+    link "Forgot password?"
+  divider
+  row
+    text "New to Biology Companion?"
+    link "Create an account"
+  alert info "Teacher accounts" "Teachers sign in here to build subjects and see question trends."
+  row
+    button "Continue as student" ghost -> Catalog
+    button "Continue as teacher" ghost -> CatalogEditor
+screen Catalog
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open active -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  row
+    heading "Subjects" large
+    spacer
+    select options="All levels, 1.g, 2.g, A-Level biology"
+  grid cols=3
+    card "Cell Biology"
+      text "Structure of cells, organelles and membranes"
+      badge info "12 lessons"
+      button "Open subject" primary -> SubjectDetail
+    card "Genetics"
+      text "DNA, inheritance and gene expression"
+      badge info "9 lessons"
+      button "Open subject" primary -> SubjectDetail
+    card "Ecology"
+      text "Populations, food webs and ecosystems"
+      badge info "7 lessons"
+      button "Open subject" primary -> SubjectDetail
+    card "Human Body Systems"
+      text "Circulatory, nervous and respiratory systems"
+      badge info "14 lessons"
+      button "Open subject" primary -> SubjectDetail
+    card "Photosynthesis"
+      text "Light reactions and the Calvin cycle"
+      badge success "Completed"
+      button "Review subject" ghost -> SubjectDetail
+    card "Evolution"
+      text "Natural selection and speciation"
+      badge warning "In progress"
+      button "Continue" primary -> SubjectDetail
+  note behaviour: the level filter lists the labels the teacher typed for subjects, not fixed year levels; the globe "EN" picker at the top right of the app bar opens a small dropdown in place, never a full-screen overlay; picking English or Dansk switches the app's pages at once and closes the dropdown, and clicking outside closes it too
+  pagination
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "Catalog" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Where should I start with genetics?" ""
+      item "Assistant" "Open the Genetics subject and begin with its first lesson on DNA structure." ""
+    row
+      input "Message" "Ask about this page, your progress or the app"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+  note behaviour: the Assistant button is pinned at the bottom of the left panel, apart from the menu list, and stays there as the page scrolls; it opens this modal over the page with the background dimmed
+screen SubjectDetail
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open active -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  breadcrumb "Catalog" "Cell Biology"
+  row
+    heading "Cell Biology" large
+    spacer
+    badge "In progress" info
+  text "Explore how cells are organized, how membranes control transport, and how energy is produced."
+  tabs
+    tab "Modules"
+      accordion
+        item "Module 1: Cell structure" "Organelles and their roles" "Done"
+          list
+            item "Lesson 1: Organelles" "Done" "Done" -> Lesson
+            item "Animal cell" "Visualization" "View" -> Visualization
+            item "Quick check: organelle roles" "Knowledge check" "Start" -> Exercise
+            item "Label the organelles" "Label the diagram" "Start" -> Exercise
+        item "Module 2: Membranes" "Transport and diffusion" "In progress"
+          list
+            item "Lesson 1: The lipid bilayer" "Done" "Done" -> Lesson
+            item "Lesson 2: Diffusion" "In progress" "In progress" -> Lesson
+            item "Trace the transport path" "Simulation" "Start" -> Exercise
+            item "Particles crossing a membrane" "Visualization" "View" -> Visualization
+        item "Module 3: Respiration" "ATP and the mitochondrion" "Not started"
+          list
+            item "Lesson 1: ATP" "Not started" "Start" -> Lesson
+            item "Mitochondria structure" "Visualization" "View" -> Visualization
+            item "Order the steps of respiration" "Ordering" "Start" -> Exercise
+      note behaviour: clicking a module expands or collapses it in place to show its lessons, visualizations and exercises; a module never opens a separate page
+    tab "Visualizations"
+      grid cols=2
+        card "Animal cell"
+          image "Cutaway of an animal cell with labelled organelles" wide
+          button "View the visualization" primary -> Visualization
+        card "Plasma membrane"
+          image "Lipid bilayer with embedded proteins" wide
+          button "View the visualization" -> Visualization
+    tab "Exercises"
+      list
+        item "Label the organelles" "Interactive exercise · in Module 1" "Start" -> Exercise
+        item "Trace the transport path" "Simulation · in Module 2" "Start" -> Exercise
+        item "Quick check: organelle roles" "Knowledge check · in Module 1" "Start" -> Exercise
+  progress "Subject completion" value=35
+  row
+    button "See progress" ghost -> Progress
+    text "Questions about this subject? Click Assistant at the bottom of the left panel."
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "Cell Biology" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "How is osmosis different from diffusion?" ""
+      item "Assistant" "Diffusion is the movement of any particles down a concentration gradient; osmosis is the diffusion of water across a selectively permeable membrane." ""
+    row
+      input "Message" "Ask about this page, your progress or the app"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+  note behaviour: the Assistant button is pinned at the bottom of the left panel on every student page, apart from the menu list, and stays there as the page scrolls; it opens the assistant as a modal over the current page, with that page as context and the background dimmed
+screen Visualization
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open active -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  breadcrumb "Catalog" "Cell Biology" "Mitochondria"
+  row
+    heading "Mitochondria structure" large
+    spacer
+    select options="Labelled, Unlabelled, Cutaway"
+  row
+    image "Cutaway 3D model of a mitochondrion showing the outer membrane, inner membrane folds called cristae, and the matrix" wide w=2/3
+    column
+      card "Parts of the organelle"
+        list
+          item "Outer membrane" "Smooth boundary layer"
+          item "Inner membrane" "Folded into cristae"
+          item "Cristae" "Increase surface area"
+          item "Matrix" "Contains enzymes and DNA"
+      button "Open an exercise" primary -> Exercise
+  note behaviour: clicking a part in the model highlights it and shows its description
+  row
+    button "Previous" ghost -> back
+    spacer
+    button "Run the exercise" primary -> Exercise
+  row
+    text "Use the slider to rotate the model."
+    slider
+  row
+    button "Back to subject" ghost -> SubjectDetail
+    button "See progress" primary -> Progress
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "Mitochondria structure" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Why is the inner membrane folded?" ""
+      item "Assistant" "The folds, called cristae, increase the surface area for the reactions that make ATP." ""
+    row
+      input "Message" "Ask about this page, your progress or the app"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+  note behaviour: the Assistant button is pinned at the bottom of the left panel, apart from the menu list, and stays there as the page scrolls; it opens this modal over the page with the background dimmed
+screen Exercise
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open active -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  breadcrumb "Catalog" "Cell biology" "Membrane transport"
+  row
+    heading "Exercise: Osmosis in plant cells" large
+    spacer
+    badge "In progress" info
+  badge "Matched to Module 2: Membranes" info
+  progress "Exercise progress" value=40
+  card "Scenario"
+    text "A plant cell is placed in a salt solution. Observe the cell and predict what happens to its water content."
+    image "Cross-section of a plant cell in a hypertonic solution, cell membrane shrinking away from the cell wall" wide
+    slider "Solution concentration" value=70
+  card "Question 1"
+    text "Which way does water move across the membrane?"
+    radio "Into the cell"
+    radio "Out of the cell"
+    radio "No movement"
+    card "Question 2: Click on the visualization"
+      text "Click where water leaves the cell."
+      image "Plant cell model with the membrane and cell wall, a small marker where the student clicked" wide
+      note behaviour: for an image or 3D model the student answers by clicking a spot on the visualization, scored against the area the teacher marked; a video has no spot to click and is answered only through the questions placed beside it
+      card "Question 3: Label the diagram"
+        text "Drag each label onto its marked spot on the picture."
+        row
+          badge "Nucleus" info
+          badge "Mitochondrion" info
+          badge "Cell membrane" info
+        image "Animal cell model with numbered empty spots marked on the nucleus, mitochondrion and cell membrane, one label already dropped on its spot" wide
+        note behaviour: the student drags each given label onto a marked spot; a placed label can be dragged again to move it, and each label is scored against the spot the teacher marked for it
+  textarea "Explain your reasoning"
+  row right
+    button "Check answer" ghost
+    button "Next question" primary -> Progress
+    card "Your result"
+      row
+        heading "Score: 2 of 3" small
+        spacer
+        badge "67%" warning
+      list
+        item "Question 1: Direction of water movement" "Correct" "✓"
+        item "Question 2: Effect on the cell" "Incorrect" "✗"
+        item "Question 3: Role of the cell wall" "Correct" "✓"
+        item "Question 4: Explain the role of osmosis" "Short answer · marked by AI · Incorrect" "✗"
+        button "Flag this mark as wrong" ghost icon=flag
+        note behaviour: each short answer shows that it was marked by AI; flagging the mark sends it to the teacher to check, and the score updates if the teacher changes the mark
+        card "Flag outcome"
+          row
+            heading "Question 4: Explain the role of osmosis" small
+            spacer
+            badge "Mark changed by teacher" success
+          text "New mark: 2 of 2 (was 0 of 2 by AI)"
+          text "Teacher's comment: You explained osmosis correctly; the mark has been changed."
+          note behaviour: appears on the flagged short answer once the teacher has decided; it shows "Mark kept" when the AI mark stands, or "Mark changed by teacher" with the new mark when it changes, plus the teacher's comment, and the score above updates to match
+        note behaviour: a short answer that does not match an accepted answer is saved and shown as waiting to be marked; its points are added to the score once it is marked
+      text "The correct answers are not shown. Try again to improve your score."
+      row right
+        button "Try again" ghost
+        button "Next exercise" primary -> Progress
+      note behaviour: appears after the student clicks Check answer; it shows only the score and which parts were right or wrong, never the correct answers
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "Osmosis in plant cells" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Why does the cell shrink in salt water?" ""
+      item "Assistant" "Salt water is hypertonic, so water leaves the cell by osmosis and the cytoplasm pulls away from the cell wall." ""
+    row
+      input "Message" "Ask about this exercise"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+screen Progress
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line active -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  row
+    heading "Your progress" large
+    spacer
+    select options="This week, This month, All time"
+  grid cols=3
+    stat "Exercises completed" "24" "+3 this week"
+    stat "Average score" "82%" "+5%"
+    stat "Subjects in progress" "4" sparkline
+  section "Exercises by subject"
+    progress "Cell structure" value=90
+    progress "Photosynthesis" value=65
+    progress "Genetics" value=40
+    progress "Human body systems" value=15
+  table "Recent attempts" cols="Exercise, Subject, Score, Date" rows=5
+    note behaviour: clicking an attempt opens the exercise to review answers
+  card "Flagged short answers"
+    list
+      item "Osmosis in plant cells · Question 4" "Mark changed by teacher · now 2 of 2 (was 0 of 2)" "Changed"
+      item "Dominant and recessive alleles · Question 2" "Mark kept · 1 of 2" "Kept"
+      item "What limits population growth? · Question 3" "Waiting for the teacher's review" "Waiting"
+    note behaviour: lists every short answer the student flagged; decided flags show whether the mark was kept or changed, with the teacher's comment when opened, and waiting flags update once the teacher decides. Clicking a flag opens the exercise
+  row
+    button "Continue exercise" primary -> Exercise
+    button "Back to subject" ghost -> SubjectDetail
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "My progress" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Which subject should I review next?" ""
+      item "Assistant" "Genetics is at 40%, so it is the best next step. Your Human body systems work is at 15%." ""
+    row
+      input "Message" "Ask about your progress or navigation"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+screen Questions
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history active -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  row
+    heading "My past questions" large
+    spacer
+    button "Back to subject" ghost -> SubjectDetail
+  section "Your past questions"
+    list
+      item "How does the nucleus differ in prokaryotes?" "Answered by assistant · Cell biology" "View · Delete"
+      item "Why does the Hardy-Weinberg equilibrium need random mating?" "Answered by assistant · Genetics" "View · Delete"
+      item "Which layer of the leaf performs most photosynthesis?" "Answered by assistant · Plant biology" "View · Delete"
+    note behaviour: clicking Delete on a conversation opens the DeleteConversation confirmation; nothing is deleted until the student confirms
+  pagination
+  modal "DeleteConversation"
+    heading "Delete this conversation?" small
+    text "How does the nucleus differ in prokaryotes?"
+    alert warning "This cannot be undone" "Deleting it also removes its questions from Question trends, which your teacher sees without your name."
+    row right
+      button "Cancel" ghost -> close
+      button "Delete conversation" danger -> close
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "My questions" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Where do I find my earlier answers?" ""
+      item "Assistant" "They are all listed on this page; click View beside a question to read the conversation." ""
+    row
+      input "Message" "Ask about this page, your progress or the app"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+  note behaviour: the Assistant button is pinned at the bottom of the left panel, apart from the menu list, and stays there as the page scrolls; it opens this modal over the page with the background dimmed
+screen CatalogEditor
+  appbar "Biology Companion"
+    search "Search modules"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open active -> CatalogEditor
+    nav "Media" icon=image -> MediaUpload
+    nav "Question queue" icon=inbox -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Edit subject: Cell Biology" large
+    spacer
+    button "Save draft" ghost
+    button "Publish" primary
+  row
+    input "Subject title" "Cell Biology"
+    input "Level" "e.g. Year 9 or 1.g"
+  section "Modules"
+    list
+      item "1. Cell structure" "Organelles and membranes" "Published"
+      item "2. Cell division" "Mitosis and meiosis" "Draft"
+      item "3. Photosynthesis" "Light and dark reactions" "Draft"
+    row
+      button "Add module" icon=plus
+      button "Reorder" ghost
+  section "Module details"
+    input "Module name" "Cell division"
+    textarea "Summary" "Explains how cells copy their contents and split."
+    row
+      button "Upload visualization" icon=upload -> MediaUpload
+      button "Add exercise" primary -> ExerciseEditor
+  section "New lesson: Two-trait inheritance"
+    row
+      heading "Lesson 3: Dihybrid crosses" small
+      badge info "Draft by assistant"
+      spacer
+      text "From 31 questions on Inheritance patterns"
+    textarea "Lesson text" "A dihybrid cross follows two traits at once. Each parent passes one allele for each trait…"
+    heading "Suggested exercises" small
+    list
+      item "Set up a two-trait Punnett square" "Label the diagram" "Edit"
+      item "Order the steps of a dihybrid cross" "Ordering" "Edit"
+      item "Predict the 9:3:3:1 ratio" "Quick knowledge check" "Edit"
+    note behaviour: the teacher can edit the text and exercises like any lesson; students see nothing until it is published
+    row right
+      button "Discard" danger
+      button "Publish" primary
+  section "Lesson editor"
+    row
+      select "Lesson" options="Lesson 1: The lipid bilayer, Lesson 2: Diffusion, Lesson 3: Osmosis"
+      input "Lesson title" "Diffusion"
+      button "Add lesson" icon=plus ghost
+      button "Preview" icon=eye ghost -> Lesson
+    textarea "Lesson text" "Write the lesson: headings, paragraphs and key terms"
+    row
+      button "Add text block" icon=type ghost
+      button "Embed visualization" icon=image -> EmbedVisualization
+      button "Embed exercise" icon=list-checks -> ExerciseEditor
+    list
+      item "Text" "What is diffusion?" "Move"
+      item "Visualization" "Particles crossing a membrane" "Move"
+      item "Text" "Factors that affect the rate" "Move"
+      item "Exercise" "Trace the transport path · Simulation" "Move"
+    note behaviour: blocks are placed in order in the lesson; drag to reorder, students see them on the Lesson page
+    modal "EmbedVisualization"
+      row
+        heading "Embed a visualization" small
+        spacer
+        button "Close" icon=x ghost -> close
+      search "Search the visualization library"
+      list
+        item "Animal cell" "3D model · used in 2 lessons" "Embed"
+        item "Plasma membrane" "Image · used in 3 lessons" "Embed"
+        item "Mitochondrion" "3D model · used in 1 lesson" "Embed"
+        item "Particles crossing a membrane" "Video · used in Lesson 2: Diffusion" "Embed"
+      note behaviour: lists every visualization in the shared library; Embed places it as a block in this lesson, and the same visualization can be embedded in as many lessons as needed
+      row right
+        button "Upload a new visualization" ghost icon=upload -> MediaUpload
+        button "Cancel" ghost -> close
+    row right
+      button "Publish lesson" primary
+    note behaviour: each lesson is published on its own; students see a lesson only once it is published
+    note behaviour: Preview opens the selected lesson, including a draft, on the Lesson page as a student would see it; nothing done in the preview is saved or counted in progress or Class progress
+  alert info "Changes are saved as drafts until you publish." "Students only see published modules."
+screen MediaUpload
+  appbar "Biology Companion"
+    search "Search modules"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open -> CatalogEditor
+    nav "Media" icon=image active -> MediaUpload
+    nav "Question queue" icon=inbox -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Upload a visualization" large
+    spacer
+    button "Back to catalog" ghost -> CatalogEditor
+  breadcrumb "Catalog" "Cell biology" "Upload visualization"
+  card "Visualization library"
+    search "Search visualizations"
+    list
+      item "Animal cell" "3D model · used in Cell structure" "Reuse"
+      item "Plasma membrane" "Image · used in Membranes" "Reuse"
+      item "Mitochondrion" "3D model · used in Respiration" "Reuse"
+      item "Particles crossing a membrane" "Video · used in Lesson 2: Diffusion" "Reuse"
+    row right
+      button "Delete" danger icon=trash-2 -> DeleteVisualization
+    note behaviour: lists every uploaded visualization; Reuse lets the teacher embed it in any module, lesson or exercise; Delete opens the DeleteVisualization confirmation listing the lessons where it is used, and nothing is deleted until the teacher confirms
+    modal "DeleteVisualization"
+      heading "Delete \"Particles crossing a membrane\"?" small
+      text "This visualization is used in these lessons:"
+      list
+        item "Lesson 2: Diffusion" "Cell Biology · Module 2: Membranes" ""
+        item "Lesson 1: The lipid bilayer" "Cell Biology · Module 2: Membranes" ""
+      alert danger "This cannot be undone" "It will be removed from the library and from every lesson listed above."
+      row right
+        button "Cancel" ghost -> close
+        button "Delete visualization" danger -> close
+  card "Visualization file"
+    placeholder "Drop a 3D model, image or video here"
+    text "Accepted: GLB, PNG, JPG, MP4. Maximum 200 MB."
+    text "Simulations are not uploaded here: they are built in the app's simulation builder from the exercise editor."
+    input "Title" "e.g. Animal cell cross-section"
+    textarea "Description"
+  card "Labels and interaction"
+    input "Label text" "e.g. Mitochondrion"
+    toggle "Allow students to rotate the model" on
+    toggle "Show labels by default" on
+    checkbox "Make visible to students immediately"
+  row right
+    button "Save draft" ghost
+    button "Upload and continue" primary -> CatalogEditor
+  alert info "Upload pending" "Your file will be checked for format, then added to the shared library for use in any module or lesson."
+screen ExerciseEditor
+  appbar "Biology Companion"
+    search "Search modules"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open -> CatalogEditor
+    nav "Media" icon=image -> MediaUpload
+    nav "Question queue" icon=inbox -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Write exercise" large
+    spacer
+    button "Cancel" ghost -> back
+    button "Save draft" -> ExerciseEditor
+  row
+    column w=2/3
+      card "Exercise details"
+        input "Exercise title" "e.g. Trace the transport path"
+        select "Subject" options="Cell biology, Genetics, Ecology, Human anatomy"
+        select "Module" options="Module 1, Module 2, Module 3"
+        select "Lesson" options="Whole module, Lesson 1, Lesson 2, Lesson 3"
+        textarea "Instructions" "Explain what the student should do"
+      card "Exercise type"
+        select "Type" options="Quick knowledge check, Multiple choice, Label the diagram, Short answer, Ordering, Visualization-based, Simulation"
+      card "Question or task"
+        textarea "Prompt" "Ask the student something specific or describe the task"
+        input "Points" "1" number
+      card "Interactive type settings"
+        text "Settings change with the type chosen above."
+        tabs
+          tab "Quick knowledge check"
+            text "A short set of quick questions. Each is true or false, or one of a few choices, with the right one marked."
+            card "Question 1"
+              row
+                input "Question" "e.g. Mitochondria make ATP."
+                select "Format" options="True or false, Pick one choice"
+              radio "True"
+              radio "False"
+              text "Mark the right answer"
+            card "Question 2"
+              row
+                input "Question" "e.g. Which organelle makes ATP?"
+                select "Format" options="Pick one choice, True or false"
+              row
+                input "Choice A" "Mitochondrion"
+                radio "Correct"
+              row
+                input "Choice B" "Nucleus"
+                radio "Correct"
+              row
+                input "Choice C" "Ribosome"
+                radio "Correct"
+              button "Add choice" icon=plus ghost
+            button "Add question" icon=plus ghost
+            note behaviour: each quick question is either true or false or one of a few choices; the teacher marks the right one and it is scored automatically against it
+          tab "Label the diagram"
+            select "Visualization" options="Animal cell, Plasma membrane, Mitochondrion"
+            input "Label" "e.g. Mitochondrion"
+            button "Add label" icon=plus ghost
+            image "Animal cell model with numbered spots marked on the nucleus, mitochondrion and cell membrane, each spot linked to a label" wide
+            note behaviour: the teacher picks a label, then clicks the chosen visualization to mark its spot; students drag the given labels onto those spots and each label is scored against its marked spot
+            button "Mark spot for label" icon=crosshair ghost
+          tab "Ordering"
+            input "Step 1" "e.g. Water enters the root"
+            input "Step 2" "e.g. Water moves up the xylem"
+            button "Add step" icon=plus ghost
+          tab "Visualization-based"
+            select "Visualization" options="Animal cell, Plasma membrane, Mitochondrion, Particles crossing a membrane"
+            toggle "Students can rotate the model" on
+            image "Animal cell model with one outlined region marked as the correct area around the mitochondrion" wide
+            note behaviour: for an image or 3D model the teacher clicks or drags on it to mark the correct area; students must click inside that area to score. For a video there is no area to mark: the exercise uses only the questions placed beside it
+            button "Mark correct area" icon=crosshair ghost
+          tab "Simulation"
+            select "Simulation" options="Osmosis in plant cells, New simulation"
+            image "Simulation preview: a plant cell with a membrane boundary, water molecules and salt ions inside and outside" wide
+            button "Open simulation builder" primary -> SimulationBuilder
+        note behaviour: only the chosen type's settings are shown; new interactive types can be added later. The simulation builder is offered only when the type is Simulation; questions written here are placed beside the exercise and score it
+      card "Answers and scoring"
+        input "Option A" "Enter a possible answer"
+        input "Option B" "Enter a possible answer"
+        radio "Mark as correct answer"
+        section "Model answer"
+          textarea "Model answer" "e.g. Water moves out of the cell by osmosis because the solution outside is more concentrated."
+          note behaviour: for short answers, the AI compares the student's answer with this model answer by meaning, not exact wording, and marks it correct if it means the same
+    column w=1/3
+      card "Feedback"
+        textarea "Correct feedback" "Shown when the answer is right"
+        textarea "Incorrect feedback" "Shown when the answer is wrong"
+      card "Publishing"
+        toggle "Visible to students" on
+        row right
+          button "Preview" ghost
+          button "Publish" primary -> Progress
+screen QuestionQueue
+  appbar "Biology Companion"
+    search "Search modules"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open -> CatalogEditor
+    nav "Media" icon=image -> MediaUpload
+    nav "Question queue" icon=inbox active -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Question trends" large
+    spacer
+    select options="All subjects, Cell Biology, Genetics, Ecology, Human Body Systems"
+    select options="This week, This month, All time"
+  grid cols=3
+    stat "Questions asked" "214" "+18% vs last week"
+    stat "Most asked area" "Membranes" "46 questions"
+    stat "Topics with gaps" "5" "no lesson covers them yet"
+  row
+    chart bar "Questions by subject area" w=2/3
+    card "Top topics"
+      list
+        item "Osmosis vs diffusion" "Cell Biology" "18"
+        item "Punnett squares" "Genetics" "14"
+        item "Mitochondrial DNA" "Cell Biology" "9"
+        item "Food webs" "Ecology" "7"
+  note behaviour: the actual questions students asked are grouped by subject, lesson and theme with how often each was asked; no student names are shown
+  row
+    card "Themes and gaps"
+      list
+        item "Membrane transport" "Osmosis, diffusion, active transport · 52 questions" "Covered"
+          button "Draft lesson from these questions" ghost icon=sparkles -> CatalogEditor
+        item "Inheritance patterns" "Punnett squares, dihybrid crosses · 31 questions" "Gap"
+          button "Draft lesson from these questions" primary icon=sparkles -> CatalogEditor
+        item "Energy in cells" "ATP, mitochondrial DNA · 22 questions" "Partly covered"
+          button "Draft lesson from these questions" ghost icon=sparkles -> CatalogEditor
+        note behaviour: the curriculum assistant drafts a new lesson with suggested exercises from that group's questions; the draft opens in the catalog editor marked "Draft by assistant"
+      list
+        item "How is osmosis different from diffusion?" "Cell Biology · Lesson 2: Diffusion · Membrane transport" "Asked 12×"
+        item "How do I set up a two-trait Punnett square?" "Genetics · Inheritance patterns" "Asked 9×"
+        item "Why do mitochondria have their own DNA?" "Cell Biology · Energy in cells" "Asked 6×"
+    card "Curriculum insights"
+      list
+        item "You" "Summarize this month's trends for Genetics" ""
+        item "Assistant" "Most Genetics questions are about two-trait crosses. No lesson covers dihybrid crosses yet; consider adding one with an ordering exercise." ""
+      row
+        button "Summarize trends" ghost
+        button "Group themes" ghost
+        button "Suggest content" ghost
+      row
+        input "Message" "Ask about trends, gaps or content ideas"
+        button "Send" primary
+screen Lesson
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> Assistant
+  breadcrumb "Catalog" "Cell Biology" "Lesson 2: Diffusion"
+  row
+    heading "Lesson 2: Diffusion" large
+    spacer
+    badge "In progress" warning
+  card "Lesson content"
+    heading "What is diffusion?" small
+    text "Diffusion is the net movement of particles from an area of higher concentration to an area of lower concentration. It needs no energy from the cell."
+    image "Particles spreading across a cell membrane from a crowded side to a sparse side" wide
+    note behaviour: embedded visualization; clicking a part highlights it, and the button opens it full size
+    button "Open full visualization" ghost -> Visualization
+    heading "Factors that affect the rate" small
+    text "Temperature, the concentration gradient and the surface area all change how fast diffusion happens."
+    card "Exercise: Trace the transport path"
+      text "Simulation · 4 questions"
+      button "Start exercise" primary -> Exercise
+  row
+    button "Previous lesson" ghost -> back
+    spacer
+    button "Next lesson" primary -> Lesson
+  button "Do this lesson's exercises" primary -> Exercise
+  modal "Assistant"
+    row
+      heading "Assistant" small
+      spacer
+      badge "Diffusion" info
+      button "Close" icon=x ghost -> close
+    list
+      item "You" "Does diffusion need energy?" ""
+      item "Assistant" "No. Diffusion is passive; particles move down their concentration gradient on their own." ""
+    row
+      input "Message" "Ask about this lesson"
+      button "Send" primary
+    row right
+      button "Close" ghost -> close
+screen SimulationBuilder
+  appbar "Biology Companion"
+    search "Search modules"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open -> CatalogEditor
+    nav "Media" icon=image -> MediaUpload
+    nav "Question queue" icon=inbox -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  breadcrumb "Catalog" "Cell Biology" "Trace the transport path" "Simulation"
+  row
+    heading "Simulation builder" large
+    spacer
+    button "Back to exercise" ghost -> ExerciseEditor
+    button "Save to exercise" primary -> ExerciseEditor
+  row
+    column w=1/3
+      card "Simulation assistant"
+        list
+          item "You" "A population of rabbits that reproduce with small random mutations, compete for food and die, over many generations. Students can change food supply and mutation rate." ""
+          item "Assistant" "Done. I made a meadow with 50 rabbits and grass that regrows. Each offspring inherits speed and fur thickness with small random changes. Students can adjust food supply and mutation rate." ""
+          item "You" "Add a cold winter every 20 generations that favours thicker fur." ""
+          item "Assistant" "Added a winter cycle every 20 generations; rabbits with thin fur are more likely to die in it. A new 'Winter severity' slider is exposed." ""
+        row
+          input "Message" "Describe the simulation or ask for a change"
+          button "Send" primary icon=send
+      card "Version history"
+        list
+          item "v3 · Winter cycle added" "Today 10:42" "Current"
+          item "v2 · Mutation rate slider" "Today 10:31" "Restore"
+          item "v1 · Rabbits and grass" "Today 10:20" "Restore"
+    column w=2/3
+      card "Live preview"
+        image "Simulation of a meadow seen from above with rabbits scattered among grass patches, and a small line chart below showing average fur thickness rising over generations" wide
+        note behaviour: the preview reruns whenever the assistant produces a new version; the generation counter and chart update as it runs
+        row
+          button "Play" icon=play primary
+          button "Pause" icon=pause ghost
+          button "Reset" icon=rotate-ccw ghost
+          badge "Generation 37" info
+      card "Student-adjustable parameters"
+        slider "Food supply" value=60
+        slider "Mutation rate" value=20
+        slider "Winter severity" value=40
+        note the assistant decides which parameters to expose; the teacher can ask it to add, rename or remove them
+      card "Attach to exercise"
+        select "Module" options="Module 1: Natural selection, Module 2: Speciation"
+        select "Lesson" options="Whole module, Lesson 1: Variation, Lesson 2: Selection pressure"
+        button "Save to exercise" primary -> ExerciseEditor
+  note the simulation type is broad: any biological model the teacher can describe in plain words, such as evolution, predator and prey, osmosis or enzyme kinetics; there is no fixed list of entities or behaviours
+  alert info "Questions are written in the exercise editor" "They are shown beside the simulation and scored automatically."
+screen AssistantLauncher
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left -> AssistantModalInput
+  breadcrumb "Catalog" "Cell Biology" "Module 2: Membranes" "Lesson 2: Diffusion"
+  row
+    heading "Lesson 2: Diffusion" large
+    spacer
+    badge "In progress" warning
+  card "Lesson content"
+    heading "What is diffusion?" small
+    text "Diffusion is the net movement of particles from an area of higher concentration to an area of lower concentration. It needs no energy from the cell."
+    image "Particles spreading across a cell membrane from a crowded side to a sparse side" wide
+    heading "Factors that affect the rate" small
+    text "Temperature, the concentration gradient and the surface area all change how fast diffusion happens."
+  note behaviour: state 1 of 3. No modal is open and the page is not dimmed. Assistant is pinned at the bottom of the left panel, apart from the menu list, and stays at the bottom of the viewport as the page scrolls; clicking it opens the assistant modal over this page
+screen AssistantModalInput
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left
+  breadcrumb "Catalog" "Cell Biology" "Module 2: Membranes" "Lesson 2: Diffusion"
+  heading "Lesson 2: Diffusion" large
+  note behaviour: dimmed backdrop. The lesson page above stays behind, dimmed and not clickable, while the modal below is open; clicking the backdrop closes the modal
+  row center
+    card "Assistant (modal open)" w=2/3
+      row
+        badge "Lesson 2: Diffusion" info
+        spacer
+        button "Close" icon=x ghost -> AssistantLauncher
+      text "Ask anything about this page, your progress or the app."
+      row
+        input "Message" "How is osmosis different from diffusion?"
+        button "Send" primary -> AssistantModalAnswer
+      note behaviour: the message field is focused and holds the typed question "How is osmosis different from diffusion?"; there is no assistant reply yet
+      row right
+        button "Close" ghost -> AssistantLauncher
+  note behaviour: state 2 of 3. The modal is centred over the page; Send shows the answer in the same modal
+screen AssistantModalAnswer
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user -> MyAccount
+    nav "Sign out" icon=log-out -> Login
+  button "Assistant" icon=bot corner=bottom-left
+  breadcrumb "Catalog" "Cell Biology" "Module 2: Membranes" "Lesson 2: Diffusion"
+  heading "Lesson 2: Diffusion" large
+  note behaviour: dimmed backdrop. The lesson page above stays behind, dimmed and not clickable, while the modal below is open; clicking the backdrop closes the modal
+  row center
+    card "Assistant (modal open)" w=2/3
+      row
+        badge "Lesson 2: Diffusion" info
+        spacer
+        button "Close" icon=x ghost -> AssistantLauncher
+      list
+        item "You" "How is osmosis different from diffusion?" ""
+        item "Assistant" "Diffusion is the movement of any particles down a concentration gradient; osmosis is the diffusion of water across a selectively permeable membrane." ""
+      row
+        input "Message" "Ask a follow-up question"
+        button "Send" primary
+      link "See all past questions" -> Questions
+      row right
+        button "Close" ghost -> AssistantLauncher
+  note behaviour: state 3 of 3. The answer appears instantly in the same modal and the conversation is saved to My questions
+screen JoinClass
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Join class" icon=user-plus active
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "Sign out" icon=log-out -> Login
+  column center
+    icon "leaf"
+    heading "Join your biology class"
+    text "Enter the class code your teacher gave you"
+  card "Class code"
+    form
+      input "Class code" "e.g. BIO-7K4Q"
+      note the code is checked as it is typed; an invalid code shows an error under the field
+      alert success "Code accepted" "Ms Harper's Biology · Year 10"
+      button "Continue" primary -> SignUp
+  card "Got an invite link?"
+    text "Opening the link from your teacher fills in the code for you."
+    note opening an invite link lands here with the code already entered and checked
+  alert info "No code?" "Ask your teacher for the class code. Open sign-up is not available."
+  row
+    text "Already joined?"
+    link "Sign in" -> Login
+screen SignUp
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "Sign out" icon=log-out -> Login
+  column center
+    icon "leaf"
+    heading "Create your student account"
+    text "You're joining Year 10 Biology with Ms. Okafor"
+    badge "Class code BIO-7K2Q" success
+  form
+    row
+      input "First name" "Maya"
+      input "Last name" "Patel"
+    input "School email" "you@school.edu" email
+    input "Password" password
+    input "Confirm password" password
+    checkbox "I agree to the class rules and privacy notice"
+    button "Create account and join class" primary -> Catalog
+  note Only students with a valid class code from the teacher can create an account; there is no open sign-up or teacher option
+  alert info "Your progress is private" "Only you can see your exercise results and questions."
+  row
+    text "Already have an account?"
+    link "Sign in" -> Login
+screen ClassSetup
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog editor" icon=layout-dashboard -> CatalogEditor
+    nav "Class setup" icon=users active
+    nav "Question trends" icon=chart-line -> QuestionQueue
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  breadcrumb "Home" "Class" "Set up"
+  heading "Create your class" large
+  text "Set up the class your students will join with a code you hand out."
+  card "Class details"
+    form
+      input "Class name" "Year 10 Biology – Group B"
+      input "Level" "e.g. Year 9 or 1.g"
+      note the teacher types any level label; there are no built-in year levels
+      input "School year" "2024–2025"
+      textarea "Description" "What students will study this term"
+  card "Joining"
+    toggle "Students join with a class code" on
+    toggle "Allow joining until" on
+    input "Joining closes" date
+    toggle "Close joining now"
+    note behaviour: switching on Close joining now stops new students joining straight away, whatever the closing date
+    note rules: only students with the code can join; nobody can sign up openly or choose teacher access
+  alert info "Code comes next" "A join code is generated when you create the class."
+  row right
+    button "Cancel" ghost -> back
+    button "Create class" primary -> InviteStudents
+screen InviteStudents
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog editor" icon=book-open -> CatalogEditor
+    nav "Question trends" icon=chart-line -> QuestionQueue
+    nav "Invite students" icon=user-plus active
+    nav "Class roster" icon=users -> ClassRoster
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Invite students" large
+    spacer
+    badge "Year 10 Biology" info
+  card "Class code"
+    row
+      heading "BIO-7K4Q" large
+      button "Copy code" icon=copy
+      button "New code" ghost icon=refresh-cw
+    text "Students enter this code on the Join class page to get in. Nobody can sign up without it."
+  card "Invite link"
+    row
+      input "Link" "https://biocompanion.app/join/BIO-7K4Q"
+      button "Copy link" icon=link
+    toggle "Link active" on
+  card "Email invites"
+    form
+      textarea "Student emails" "One email per line"
+      row right
+        button "Send invites" primary icon=send
+  alert info "Teacher access" "Students always join as students. Only you have teacher access."
+  row right
+    button "See who has joined" primary -> ClassRoster
+screen ClassRoster
+  appbar "Biology Companion"
+    search "Search students"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog editor" icon=book-open -> CatalogEditor
+    nav "Question trends" icon=chart-line -> QuestionQueue
+    nav "Class roster" icon=users active
+    nav "Invite students" icon=user-plus -> InviteStudents
+    nav "Class progress" icon=chart-bar -> ClassProgress
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Year 10 Biology · Class roster" large
+    spacer
+    button "Invite more students" primary icon=user-plus -> InviteStudents
+  grid cols=3
+    stat "Joined" "24" "+3 this week"
+    stat "Class code" "BIO-7K4Q" "Active"
+    stat "Pending invites" "6"
+  row
+    search "Search by name"
+    select options="All, Joined this week, Not active yet"
+  table "Students" cols="Name, Joined, Last active, Status, Actions" rows=6
+    row "Ada Lindqvist" "12 Sep" "Today" "Active" "Remove"
+    row "Marcus Chen" "12 Sep" "Yesterday" "Active" "Remove"
+    row "Priya Shah" "14 Sep" "—" "Not active yet" "Remove"
+    note behaviour: clicking Remove on a student's row opens the RemoveStudent confirmation for that student; the account is deleted only after "Remove and delete account" is clicked
+  note privacy: shows only who has joined, never exercise results or questions
+  card "Class code"
+    text "Students join with code BIO-7K4Q. Nobody can sign up without it."
+    row
+      button "Copy code" ghost icon=copy
+      button "Reset code" danger
+  pagination
+  modal "RemoveStudent"
+    heading "Remove Ada Lindqvist from the class?" small
+    alert danger "This cannot be undone" "Removing a student deletes their account and everything they stored: exercise results, progress and past assistant conversations."
+    row right
+      button "Cancel" ghost -> close
+      button "Remove and delete account" danger -> close
+screen ClassProgress
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog" icon=book-open -> CatalogEditor
+    nav "Media" icon=image -> MediaUpload
+    nav "Question queue" icon=inbox -> QuestionQueue
+    nav "Class progress" icon=chart-bar active
+    nav "Class roster" icon=users -> ClassRoster
+    nav "Flagged answers" icon=flag -> FlaggedAnswers
+      badge "3" warning
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Class progress" large
+    spacer
+    select options="All subjects, Cell Biology, Genetics, Ecology, Human Body Systems"
+    select options="This week, This month, All time"
+  grid cols=4
+    stat "Class average score" "78%" "+3% vs last month"
+    stat "Overall completion" "46%" sparkline
+    stat "Lessons completed" "58%" "class-wide share"
+    stat "Exercises completed" "41%" "class-wide share"
+  section "How far along the class is"
+    accordion
+      item "Cell Biology" "Lessons 64% · Exercises 52%"
+        progress "Module 1: Cell structure" value=88
+        progress "Module 2: Membranes" value=55
+        progress "Module 3: Respiration" value=20
+      item "Genetics" "Lessons 38% · Exercises 30%"
+        progress "Module 1: DNA" value=60
+        progress "Module 2: Inheritance patterns" value=22
+      item "Ecology" "Lessons 25% · Exercises 18%"
+        progress "Module 1: Food webs" value=25
+  row
+    card "Where the class struggles"
+      table cols="Exercise, Subject · Module, Avg score, Avg retries" rows=5
+        row "Two-trait Punnett squares" "Genetics · Inheritance" "48%" "2.6"
+        row "Trace the transport path" "Cell Biology · Membranes" "54%" "2.1"
+        row "Order the steps of respiration" "Cell Biology · Respiration" "59%" "1.8"
+    card "Weakest topics"
+      list
+        item "Dihybrid crosses" "Genetics" "46%"
+        item "Active transport" "Cell Biology" "55%"
+        item "Energy pyramids" "Ecology" "61%"
+  alert info "Individual results stay private" "Only class-wide aggregates are shown here. Each student's own scores and progress are visible only to that student."
+architecture locked
+  stack "Web app" "Next.js and React, server-rendered, serving both student and teacher pages" on="Vercel" region="Frankfurt (fra1)"
+  stack "Database" "Postgres for accounts, the class, the catalog, attempts and assistant conversations" on="Neon Postgres through the Vercel Marketplace" region="Frankfurt (EU)"
+  stack "File storage" "A private store for the teacher's 3D models, images and videos, uploaded and viewed through short-lived links" on="Vercel Blob" region="Frankfurt (EU)"
+  stack "AI models" "One chat model behind the student assistant, the curriculum assistant and the simulation assistant, reached through Vercel AI Gateway and called only from the server" on="Vercel AI Gateway, routed to EU-hosted or zero-data-retention providers"
+  stack "Simulations" "The JavaScript the simulation assistant writes runs only in a locked-down frame in the browser, never on the server" on="the student's or teacher's browser"
+  target "Vercel, in Frankfurt (fra1), with the database and file storage in the EU, and AI calls routed to EU-hosted or zero-data-retention models" vercel region="fra1" decide agreed
+  service "Neon Postgres" "Holds accounts, the class, subjects, lessons, exercises, attempts and assistant conversations" gets="everything the app stores except media files" kind=database provision=factory
+    setting "DATABASE_URL" "Where the database is, with its password" secret
+    step "Accept Neon's terms for your Vercel team, and keep the database in an EU region (Frankfurt)" before=preview done
+  service "Vercel Blob" "Keeps uploaded visualizations (GLB, PNG, JPG, MP4 up to 200 MB) privately" gets="the teacher's media files and their titles" kind=storage provision=factory
+    setting "BLOB_READ_WRITE_TOKEN" "The token to read and write the media store" secret
+    verify "A file named .png whose contents are HTML or SVG is refused at upload"
+    verify "A media link copied out of the app stops working after 15 minutes"
+  service "Resend" "Sends class invites, password reset links for students, and the teacher's passkey setup, recovery and new-passkey notice emails" gets="student or teacher email address, class name" kind=email provision=factory
+    setting "RESEND_API_KEY" "The key to send mail through Resend" secret
+    step "Install Resend on your Vercel team and accept its terms" before=preview done
+    step "A domain of your own (or your school's) to send email from, with the DNS records Resend gives; until then mail reaches only your own address" before=production
+  service "Vercel AI Gateway" "Routes every assistant call (student assistant, curriculum assistant, simulation builder) to a model, preferring providers that keep data in the EU or retain nothing" gets="the question text, the page it was asked from, a summary of that student's own progress, never their name or email; the teacher's simulation descriptions" kind=other provision=person decide agreed
+    setting "AI_GATEWAY_API_KEY" "The key to call the gateway when the app runs outside Vercel; on Vercel the deployment's own token is used" secret
+    step "Enable AI Gateway on your Vercel team, choose models from providers that keep data in the EU or offer zero data retention, and set a monthly spending limit on the gateway" before=preview done
+  setting "SESSION_SECRET" "Signs the sign-in cookie" secret from=factory
+  setting "TEACHER_EMAIL" "The one teacher's email; the app sends it a link to register a passkey on first start, and recovery links if a device is lost" from=person
+  step "Get your school's approval and a data processing agreement for storing students' accounts, results and questions, before real students sign up" before=production done
+  step "Move the Vercel team to the Pro plan, as Hobby is for non-commercial use only and a school app does not qualify" before=production done
+  limit "Functions keep nothing in memory between requests, so assistant rate limits and conversation state live in the database; a school's app needs Vercel Pro, about $20 a month" decide agreed
+  limit "Until your own sending domain is set up, Resend delivers only to your own address, so class invites by email wait for it"
+  data "Student account" "Name, school email, password hash, chosen language, membership of the class" sensitive keep="until the student or the teacher deletes it"
+    access "Student: only their own. Teacher: name, join date and last active on the roster, nothing else."
+  data "Exercise attempts and progress" "Every answer a student submits, its score, retries and lesson completion" sensitive keep="as long as the student's account exists"
+    access "Student: only their own. Teacher: class-wide averages per subject, lesson and exercise, never per student; on FlaggedAnswers the flagged short answer, its AI mark and the student's note, never who wrote it."
+  data "Assistant conversations" "What students ask the assistant and its answers, with the page asked from; only prompts that pass the guard model are stored" sensitive keep="12 months after the conversation, then deleted" decide agreed
+    access "Student: only their own. Teacher and curriculum assistant: question text grouped and counted, never who asked."
+  data "Catalog" "Subjects, modules, lessons, exercises with their answer keys, visualizations and generated simulations" keep="until the teacher deletes them"
+    access "Teacher: all, including drafts. Students: published items only, and never the answer keys."
+  data "Teacher account" "Email and the public keys of registered passkeys" sensitive keep="while the app runs"
+    access "The teacher only"
+  threat "One person reaching what is not theirs: a student reading another student's conversations or attempts, a student using the teacher's editing actions, the teacher pulling one student's scores or who asked a question, a student opening drafts" high kind=access
+    mitigate "Every read and change is checked on the server against the signed-in person and role; teacher views are built from aggregates and never carry student ids; ids are random"
+    verify "A student's request for another student's conversation returns 404"
+    verify "A student's request to publish, edit or delete catalog content returns 403"
+    verify "No response to the teacher on ClassProgress, QuestionQueue or FlaggedAnswers contains a student's name, email or id"
+    verify "A student's request for an unpublished lesson, exercise or media file returns 404"
+    verify "A student's request to remove a student from the class returns 403"
+    verify "A student's request for a draft lesson or exercise in preview mode returns 404, the same as without it"
+  threat "Taking over the one teacher account, which controls everything students see, through a phished sign-in, a stolen recovery link or a lost device" high kind=takeover at=Login decide agreed
+    mitigate "The teacher signs in only with a passkey (WebAuthn: fingerprint, face or device PIN); the teacher account has no password and no other sign-in method; the teacher is urged to register a second passkey on another device"
+    mitigate "Recovery after a lost device is by a link sent to the teacher's email: single-use, valid 30 minutes, rate limited, and it only lets a new passkey be registered; every passkey added or removed is announced by email to the teacher, and the teacher can remove a lost device's passkey"
+    verify "The teacher account cannot be reached with any password, and a sign-in attempt without a registered passkey does not reach CatalogEditor"
+    verify "A recovery link works once, fails the second time and fails after 30 minutes"
+    verify "Registering a new passkey sends an email to the teacher's address"
+    verify "After a passkey is removed, it can no longer sign in"
+  threat "Simulation code, generated by the assistant or pasted into the code box, runs in every student's browser and could read their session or send their data elsewhere" high kind=injection at=SimulationBuilder
+    mitigate "Simulations run in a sandboxed frame with no origin of its own and a policy that blocks all network access; the frame only exchanges slider values and results with the page"
+    verify "Simulation code that calls fetch to an outside address is blocked"
+    verify "Simulation code cannot read the app's cookie or the parent page"
+    verify "In GenerationStudio's student preview, generated code that calls fetch to an outside address is blocked"
+  threat "A student types a question built to steer the curriculum assistant, or containing script, so the teacher's draft lesson or trends page carries it" medium kind=injection at=QuestionQueue
+    mitigate "Questions are shown as plain text; the curriculum assistant gets them marked as quoted student text; assistant drafts never publish themselves; lesson text allows no raw HTML"
+    verify "A question containing <script> is shown literally on QuestionQueue"
+    verify "A lesson drafted from questions stays Draft until the teacher presses Publish"
+  threat "A signed-in student, or a script using their session, sends hundreds of assistant messages to run up the AI bill" medium kind=denial at=AssistantModalInput
+    mitigate "Each student gets 50 assistant messages a day and one at a time; messages are cut at 1,000 characters; conversations send only their last few turns to the model"
+    verify "The 51st message from one student in a day is refused with a clear message"
+  threat "A student sends a full score straight to the server, or reads the correct answer from the page data or by asking the assistant" medium kind=forgery at=Exercise
+    mitigate "Answer keys stay on the server; the server scores what the student submitted and ignores any score from the browser; the assistant is never given the answer key"
+    verify "The Exercise page's data contains no marked-correct option, expected answer or correct order"
+    verify "A request carrying score=100 with wrong answers is stored as wrong"
+  threat "Students' questions and progress are sent to an AI provider through the gateway, where they could be kept or reused outside the EU" medium kind=theft
+    mitigate "The gateway routes only to models from providers that keep data in the EU or offer zero data retention and do not train on it; requests carry no name, email or account id"
+    verify "A logged request to the model contains no student name or email"
+  threat "A class code or invite link posted online lets strangers make accounts and use the assistant on the teacher's bill" medium kind=abuse at=JoinClass
+    mitigate "Codes have 8 random characters; code checks are limited per address; joining can close on a date; resetting the code kills old links; the teacher can remove a student from the roster"
+    verify "The 21st wrong class code from one address in an hour is refused"
+    verify "After the code is reset, the old invite link shows that the code is no longer valid"
+  compliance "GDPR" "The app holds accounts, school results and free-text questions of students in Denmark, many of them children"
+    rule "Data stays in the EU or is not retained by the AI provider, and Vercel and the AI providers are bound by data processing agreements as processors"
+    rule "Sign-up tells students the teacher sees their questions without names and their results only inside class-wide figures"
+    rule "A student can download and delete their account, attempts and conversations"
+    verify "Deleting a student account removes their attempts and conversations within 30 days"
+  compliance "EU AI Act" "Students and the teacher talk to AI assistants"
+    rule "
+  limit "Assistant answers and simulation generation must finish within the function time limit; long model replies are streamed so they are not cut off"
+  skip payment "No flow involves paying; the app is free to the class"
+  error "Something goes wrong loading a page or saving work"
+    show "A friendly message in the chosen language with a Try again button; what was typed in forms and exercise answers is kept"
+  error "The assistant fails or is slow to answer" at=AssistantModalAnswer
+    show "The server retries the AI call twice; if it still fails, the chat shows 'The assistant could not answer just now' with a Retry button, and the student's question stays in the conversation"
+    verify "When the AI service is down, the question remains in the chat with a Retry button"
+  error "The simulation assistant fails to produce a new version" at=SimulationBuilder
+    show "A message in the chat; the last working version stays current and the teacher's request is kept to resend"
+  log "Structured server logs of requests, errors and AI call failures, without student content"
+    never "Question text, answers, names, emails, passwords or keys in logs"
+    alert "Repeated AI failures or the AI Gateway spending limit being reached notify the teacher"
+    never "The text of prompts blocked by the guard model; only an anonymous count per category"
+  log "Audit log of the teacher's publish, unpublish and delete actions on subjects, lessons, exercises and media, and of students removed from the class, with when"
+    verify "Unpublishing a subject adds an audit entry with the item and time"
+  scale "One class of up to a few hundred students, with assistant traffic peaking during lessons"
+    plan "AI calls are rate-limited per student (50 a day, one at a time); published catalog pages are cached and refreshed on publish"
+  edge "A subject is deleted or unpublished while students have progress in it" at=CatalogEditor
+    handle "It disappears from students' catalog at once; their attempts and progress are kept and return if it is republished"
+    verify "A student's progress in an unpublished subject is still there after it is republished"
+  edge "A simulation's code is broken or runs forever" at=Exercise
+    handle "It runs only in the sandboxed frame; a frame that stops responding is stopped and the exercise shows that the simulation could not load"
+  edge "A student switches to Dansk on content the teacher wrote only in English"
+    handle "Untranslated content falls back to English; the app's own labels switch at once"
+  threat "A student, or the teacher, writes personal or special-category details (names, contact details, health, family) or abusive or off-topic text into an assistant, so it reaches the AI provider, the question history or the teacher's trends" high kind=abuse at=AssistantModalInput
+    mitigate "Every prompt to the student assistant, curriculum assistant, simulation builder and the generation studio's assistant is first checked by a guard model through Vercel AI Gateway; a blocked prompt never reaches the main model, is not stored and never appears on QuestionQueue; only an anonymous count per block category is logged"
+    verify "A question containing a classmate's name and a health detail is not sent to the main model and does not appear in My questions or on QuestionQueue"
+    verify "An abusive or off-topic prompt is blocked and only the count for its category increases"
+    verify "A blocked prompt leaves no trace of its text in the database or logs"
+  error "The guard model blocks a question for personal details or misuse" at=AssistantModalAnswer
+    show "A short, friendly message in the chosen language saying why the question was not sent and asking to rephrase it without personal details; the typed text stays in the field for editing and is not saved"
+    verify "After a block, the student's text remains in the message field and nothing is added to the conversation"
+  error "The guard model fails or does not answer"
+    show "The prompt is not sent to the main model and not stored; the chat says the assistant could not answer just now, with a Retry button"
+    verify "When the guard model is down, no prompt reaches the main model"
+  edge "The teacher previews a lesson or exercise, including a draft, as a student would" at=CatalogEditor
+    handle "Preview is allowed only for the signed-in teacher, decided on the server; answers in preview are scored so the teacher sees what a student would, but nothing is saved, and nothing counts toward any student's progress, Class progress figures or Avg retries"
+    verify "Completing an exercise in preview leaves Class progress figures and attempt counts unchanged"
+    verify "A draft lesson opened in preview stays Draft and is still hidden from students"
+  edge "The teacher keeps or changes a flagged AI mark" at=FlaggedAnswers
+    handle "Each short answer can be flagged once per attempt; the decision is recorded once with the teacher's comment; a changed mark updates the student's score and the class figures, and the student sees the outcome on the exercise and on Progress"
+    verify "Changing a flagged mark from 0 of 2 to 2 of 2 updates the student's score and the class average"
+    verify "Flagging the same short answer a second time in one attempt is refused"
+  stack "Generation studio prototype" "The Milestone 1 teacher generation module: the same Next.js app run locally, with no sign-in, calling the configured AI Gateway for drafts" on="the teacher's own computer, local only"
+  data "Generated drafts and prototype feedback" "Visualizations and exercises the assistant drafts in the generation studio, their approval state, the teacher's prompts, and the teacher's ratings and feedback" keep="until the teacher deletes them or the prototype is retired"
+    access "The teacher only, on their own computer; nothing reaches students or the catalog until approved and moved there"
+  threat "The generation studio has no sign-in, so if it were reachable from the network anyone could generate content on the teacher's AI bill or push drafts toward the catalog" high kind=denial at=GenerationStudio
+    mitigate "The studio listens only on the local machine and is left out of the deployed build; the AI Gateway's monthly spending limit applies to its calls too"
+    verify "A request to the studio from another machine on the network is refused"
+    verify "The deployed app returns 404 for GenerationStudio"
+  threat "The AI Gateway key the local prototype needs ends up in the repository or in the browser" medium kind=secrets at=GenerationStudio
+    mitigate "The key is kept in a local environment file that is ignored by version control, and gateway calls are made only from the local server, never from the page"
+    verify "The repository contains no AI Gateway key, and the studio page's data and scripts contain no key"
+  edge "Generated content is used before the teacher has checked it" at=GenerationStudio
+    handle "Every generated visualization or exercise stays a draft; it can be saved for use only after the teacher ticks that they checked it for accuracy and presses Approve draft; Ask for changes keeps the draft unapproved; the student preview saves and counts nothing"
+    verify "A draft that has not been approved cannot be placed in the catalog or published"
+    verify "Approve draft is refused while the accuracy checkbox is unticked"
+  error "The assistant fails to generate or change a draft" at=GenerationStudio
+    show "A message in the chat with a Retry button; the last draft stays in the preview and the teacher's request is kept to resend"
+  limit "The local prototype needs an internet connection to reach the AI Gateway; running fully offline with a local model is a separate decision on model and runtime"
+screen MyAccount
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Student"
+  sidebar
+    nav "Catalog" icon=book-open -> Catalog
+    nav "Progress" icon=chart-line -> Progress
+    nav "My questions" icon=history -> Questions
+    nav "My account" icon=user active
+    nav "Sign out" icon=log-out -> Login
+    button "Assistant" icon=bot corner=bottom-left -> AssistantLauncher
+  heading "My account" large
+  card "Profile"
+    row
+      avatar "Freja Holm"
+      column
+        text "Freja Holm"
+        text "freja.holm@school.dk"
+    text "Class: 2.g Biology · joined 4 Sep 2024"
+  card "Language"
+    select "App language" options="English, Dansk"
+    text "Lessons and exercises appear in the language your teacher wrote them in."
+  card "Privacy"
+    text "Only you see your individual exercise results. Your teacher sees the questions you ask the assistant without your name, and your results count toward class-wide figures without your name."
+  card "Your data"
+    text "Download your progress, exercise results and assistant conversations as a file."
+    button "Download my data" icon=download
+  card "Delete account"
+    text "This deletes your account, progress, results and past conversations. It cannot be undone."
+    button "Delete my account" danger -> ConfirmDelete
+  modal "ConfirmDelete"
+    heading "Delete your account?"
+    text "Everything you stored will be removed and you will leave the class."
+    input "Type DELETE to confirm" "DELETE"
+    row right
+      button "Cancel" ghost -> close
+      button "Delete account" danger -> Login
+screen FlaggedAnswers
+  appbar "Biology Companion"
+    search "Search subjects"
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+    avatar "Teacher"
+  sidebar
+    nav "Catalog editor" icon=book-open -> CatalogEditor
+    nav "Question trends" icon=message-circle -> QuestionQueue
+    nav "Class progress" icon=chart-line -> ClassProgress
+    nav "Flagged answers" icon=flag active
+      badge "3" warning
+      note behaviour: the count shows how many flagged short answers are still waiting for review and drops as the teacher decides each one; it is hidden when none are waiting
+    nav "Class roster" icon=users -> ClassRoster
+    nav "Sign out" icon=log-out -> Login
+  row
+    heading "Flagged short answers" large
+    spacer
+    select options="All subjects, Cell Biology, Genetics, Ecology"
+  text "Students flagged these AI marks as wrong. Names are never shown."
+  row
+    column w=1/3
+      list
+        item "Why do cells need mitochondria?" "Cell Biology · Lesson 3" "2 days ago"
+        item "Explain dominant and recessive alleles" "Genetics · Lesson 1" "3 days ago"
+        item "What limits population growth?" "Ecology · Lesson 4" "5 days ago"
+    card "Why do cells need mitochondria?"
+      badge "Waiting for review" warning
+      text "Model answer: Mitochondria release energy from glucose through respiration, producing ATP."
+      text "Student answer: They make energy for the cell by breaking down sugar with oxygen."
+      text "AI mark: 0 of 2 · Reason: did not mention ATP"
+      text "Student's note: I described respiration, which makes ATP."
+      select "New mark" options="0 of 2, 1 of 2, 2 of 2"
+      textarea "Comment to the student (anonymous)"
+      row right
+        button "Keep AI mark" ghost
+        button "Change mark" primary
+  note behaviour: after deciding, the student sees the outcome on the exercise and the next flagged answer opens
+screen GenerationStudio
+  appbar "Biology Companion · Generation studio"
+    badge "Local prototype · no sign-in" info
+    spacer
+    select "EN" icon=globe options="English, Dansk" small
+  row
+    heading "Generate content" large
+    spacer
+    select "Make" options="Visualization, Quick knowledge check, Multiple choice, Label the diagram, Short answer, Ordering, Visualization-based, Simulation"
+  row
+    column w=1/3
+      card "Assistant"
+        list
+          item "You" "A labelled cutaway of a mitochondrion, then a label-the-diagram exercise on it" ""
+          item "Assistant" "Draft ready: mitochondrion model with 4 labels and an exercise with 4 spots to mark." ""
+        row
+          input "Message" "Describe what to generate or ask for a change"
+          button "Send" primary icon=send
+    column w=2/3
+      card "Preview as a student"
+        row
+          badge "Draft · not approved" warning
+          spacer
+          toggle "Student preview" on
+        image "Cutaway of a mitochondrion with outer membrane, cristae and matrix, numbered empty label spots" wide
+        note behaviour: the preview runs the draft exactly as a student would see it; nothing is saved or counted
+      card "Review gate"
+        checkbox "I have checked this content for accuracy"
+        row right
+          button "Ask for changes" ghost
+          button "Approve draft" primary
+        note rules: generated content stays a draft and cannot be published or placed in the catalog until the teacher explicitly approves it
+      card "Feedback on this draft"
+        select "How useful was it?" options="Very useful, Somewhat, Not useful"
+        textarea "What should change?"
+        button "Send feedback"
+  section "Implementation plan"
+    list
+      item "Epic 1: Local-first teacher generation module" "No login · assistant-driven visualizations and exercises · preview · approval gate · feedback" "Milestone 1"
+      item "Epic 2+: Catalog, classes, student app, assistant, trends" "Starts only after Milestone 1 is validated with teacher feedback" "Depends on Epic 1"
+    note plan: the deployed app is hosted on Vercel in Frankfurt with EU data, and the assistant goes through Vercel AI Gateway; the local prototype may call the configured gateway when needed
+    note plan: running fully offline with a local LLM needs a separate decision on model and runtime
