@@ -176,3 +176,63 @@ describe("Done", () => {
     expect(await mod()).toMatchObject({ started: true, done: false, lessons: [{ started: true, done: false }] });
   });
 });
+
+describe("visualization-based Exercises", () => {
+  const AREA = { areaX: "0.2", areaY: "0.2", areaW: "0.3", areaH: "0.3" };
+  const VIZ = "00000000-0000-4000-8000-000000001000";
+  const questions = [
+    { text: "Water leaves the cell.", format: "true-false", truth: "true" },
+    { text: "Which organelle makes ATP?", format: "choice", options: ["Nucleus", "Mitochondrion", ""], correct: "1" },
+  ];
+  const viz = (extra = {}) =>
+    exerciseInput({ title: "Point it out", type: "visualization", prompt: "Click where water leaves.", visualization: VIZ, visualizationKind: "image", ...AREA, questions, ...extra });
+
+  it("an image needs its Visualization and a marked area; a video needs a question and has no area", () => {
+    expect(viz()).toMatchObject({ ok: true });
+    expect(viz({ visualization: "" })).toEqual({ ok: false, error: "errNeedVisualization" });
+    expect(viz({ areaW: "" })).toEqual({ ok: false, error: "errNeedArea" });
+    expect(viz({ areaX: "0.9", areaW: "0.3" })).toEqual({ ok: false, error: "errNeedArea" });
+    expect(viz({ visualizationKind: "video", questions: [] })).toEqual({ ok: false, error: "errNeedQuestion" });
+    expect(viz({ visualizationKind: "video", areaW: "" })).toMatchObject({ ok: true });
+    expect(viz({ questions: [{ text: "Only text", format: "choice", options: ["A", "B"] }] })).toEqual({ ok: false, error: "errQuestionIncomplete" });
+    expect(viz({ questions: [{ text: "", format: "true-false" }] })).toMatchObject({ ok: true }); // an empty slot is ignored
+  });
+
+  async function published(kind = "image") {
+    const { db, m, x } = await setup();
+    await db.query("INSERT INTO visualizations (id, title, kind, content_type, storage_key, size) VALUES ($1, 'Picture', $2, 'x/y', 'k', 1)", [VIZ, kind]);
+    const input = viz({ visualizationKind: kind });
+    if (!input.ok) throw new Error(input.error);
+    const e = (await x.create({ moduleId: m.id }, input.value))!;
+    await x.publish(e.id);
+    return { x, e };
+  }
+
+  it("gives a Student no right area and no right answers", async () => {
+    const { x, e } = await published();
+    const seen = (await x.forStudent(e.id))!;
+    expect(seen.exercise.questions).toEqual([
+      { text: "Water leaves the cell.", format: "true-false", options: [] },
+      { text: "Which organelle makes ATP?", format: "choice", options: ["Nucleus", "Mitochondrion"] },
+    ]);
+    expect(seen.exercise.visualization).toEqual({ id: VIZ, kind: "image", clickable: true });
+    expect(JSON.stringify(seen)).not.toMatch(/correct|area|truth|0\.2/i);
+  });
+
+  it("scores a click inside the area as one part and each question as one more", async () => {
+    const { x, e } = await published();
+    const all = await x.submit(STUDENT, e.id, { click: { x: 0.3, y: 0.3 }, answers: ["true", "1"] });
+    expect(all).toMatchObject({ score: 100, parts: [{ correct: true }, { correct: true }, { correct: true }] });
+    const missed = await x.submit(STUDENT, e.id, { click: { x: 0.9, y: 0.3 }, answers: ["false", "1"] });
+    expect(missed).toMatchObject({ score: 33, parts: [{ correct: false }, { correct: false }, { correct: true }] });
+    expect(await x.submit(STUDENT, e.id, { answers: ["true", "1"] })).toBe("no-answer");
+    expect(await x.submit(STUDENT, e.id, { click: { x: 0.3, y: 0.3 }, answers: ["true"] })).toBe("no-answer");
+    expect((await x.latest(STUDENT, e.id))?.score).toBe(33);
+  });
+
+  it("a video is scored by its questions only", async () => {
+    const { x, e } = await published("video");
+    expect((await x.forStudent(e.id))!.exercise.visualization).toMatchObject({ kind: "video", clickable: false });
+    expect(await x.submit(STUDENT, e.id, { answers: ["true", "0"] })).toMatchObject({ score: 50, parts: [{ correct: true }, { correct: false }] });
+  });
+});

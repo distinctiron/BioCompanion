@@ -5,6 +5,9 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { exercises } from "@/exercises";
+import { library } from "@/app-context";
+import { PointingStage } from "@/ui/PointingStage";
+import { VisualizationView } from "@/ui/VisualizationView";
 
 /**
  * Exercise: a Published Exercise a Student answers. The page is given the question and the option
@@ -20,6 +23,9 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   if (!view || view.subject.id !== id) notFound();
   const { exercise, subject, module, lesson } = view;
   const result = await x.latest(me.id, exerciseId);
+  const lib = await library();
+  const viz = exercise.visualization ? await lib.get(exercise.visualization.id) : undefined;
+  const vizUrl = viz ? (await lib.link(viz.id)).url : "";
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">
@@ -57,13 +63,44 @@ export default async function ExercisePage({ params, searchParams }: { params: P
         </section>
       )}
       <form action={`/api/exercises/${exercise.id}/attempts`} method="post" className="form panel" aria-label={exercise.title}>
-        <fieldset className="choices">
-          <legend><h2>{exercise.prompt}</h2></legend>
-          {exercise.options.map((o, i) => (
-            <label key={i} className="check"><input type="radio" name="choice" value={i} />{o}</label>
-          ))}
-        </fieldset>
-        {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
+        {exercise.type === "visualization" ? (
+          <>
+            <h2>{exercise.prompt}</h2>
+            {viz && exercise.visualization?.clickable ? (
+              <PointingStage
+                viz={{ id: viz.id, title: viz.title, kind: viz.kind, url: vizUrl }}
+                mode="click"
+                labels={{ surface: t.clickSurface, marked: "", notMarked: "", clear: "", clicked: t.spotChosen, notClicked: t.spotNotChosen, modelHint: t.modelHint }}
+              />
+            ) : viz ? (
+              <>
+                <VisualizationView viz={viz} url={vizUrl} t={t} />
+                <p className="muted">{t.videoAnswerNote}</p>
+              </>
+            ) : null}
+            {exercise.questions.map((q, i) => (
+              <fieldset key={i} className="choices">
+                <legend><h3>{t.questionN} {i + 1}: {q.text}</h3></legend>
+                {q.format === "true-false" ? (
+                  <>
+                    <label className="check"><input type="radio" name={`answer${i}`} value="true" />{t.trueLabel}</label>
+                    <label className="check"><input type="radio" name={`answer${i}`} value="false" />{t.falseLabel}</label>
+                  </>
+                ) : (
+                  q.options.map((o, k) => <label key={k} className="check"><input type="radio" name={`answer${i}`} value={k} />{o}</label>)
+                )}
+              </fieldset>
+            ))}
+          </>
+        ) : (
+          <fieldset className="choices">
+            <legend><h2>{exercise.prompt}</h2></legend>
+            {exercise.options.map((o, i) => (
+              <label key={i} className="check"><input type="radio" name="choice" value={i} />{o}</label>
+            ))}
+          </fieldset>
+        )}
+        {choose && <p role="alert" className="alert warning">{exercise.type === "visualization" ? t.answerEverything : t.chooseAnAnswer}</p>}
         <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>
         <p className="muted">{t.reasoningKept}</p>
         <div className="actions">

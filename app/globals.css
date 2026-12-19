@@ -326,3 +326,17 @@ form > .page-head { margin-bottom: 0.5rem; }
 .confirm-dialog .row-item { flex-direction: column; align-items: flex-start; gap: 0.1rem; }
 .confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
 .confirm-actions form { margin: 0; }
+
+/* Pointing at a Visualization: marking an area (Teacher) or clicking a spot (Student) */
+.mark-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.mark-stage.model { width: 100%; }
+.mark-stage img, .mark-stage video { display: block; max-width: 100%; max-height: 60vh; border-radius: 8px; user-select: none; }
+.mark-stage model-viewer { display: block; width: 100%; height: min(60vh, 26rem); background: var(--bg); border-radius: 8px; }
+.mark-overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.mark-rect { position: absolute; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 4px; pointer-events: none; }
+.mark-dot { position: absolute; width: 1.1rem; height: 1.1rem; margin: -0.55rem 0 0 -0.55rem; border-radius: 50%; background: var(--brand); border: 2px solid var(--surface); box-shadow: 0 0 0 2px var(--brand); pointer-events: none; }
+.mark-status { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+.question-box { border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem 1rem 1rem; margin: 0 0 1rem; display: grid; gap: 0.75rem; min-width: 0; }
+.question-box legend { padding: 0 0.4rem; font-weight: 600; }
+.question-box .radios { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+[data-for-type][hidden] { display: none !important; }
