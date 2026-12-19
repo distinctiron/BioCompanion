@@ -128,7 +128,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .appbar { padding: 0 0.75rem; }
   .brand span { font-size: 1rem; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
-  .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
   .nav-item { white-space: nowrap; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
