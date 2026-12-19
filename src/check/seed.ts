@@ -65,4 +65,6 @@ export async function seed(db: Database): Promise<void> {
   await x.publish(explain.id);
   const ana = (await peopleStore.seeded("Student"))!;
   await exercises(db, async () => ({ status: "marked", mark: 50 })).submit(ana.id, explain.id, { answer: "Particles move from one side to the other side." });
+  // Last, so the ids above keep their places.
+  await x.create({ moduleId: hiddenModule.id }, mc("Secret draft exercise", "Which one is hidden?", ["This one", "That one"], 0));
 }

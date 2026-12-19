@@ -66,6 +66,10 @@ export type Part = { label: string; correct: boolean; mark?: "right" | "partly" 
 /** score is null while the Attempt is Awaiting marking (it still counts as Done). */
 export type AttemptResult = { score: number | null; parts: Part[]; feedback: string; reasoning: string; aiMarked: boolean; awaiting: boolean; answer?: string };
 export type VisibleExercise = { id: string; module_id: string; lesson_id: string | null; title: string; type: ExerciseType };
+/** A Student's latest Attempt at an Exercise; `attempts` is how many they made. */
+export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: number };
+/** A span of time: from `since` (when given) up to, not including, `until` (when given). */
+export type Window = { since?: Date; until?: Date };
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,10 +131,13 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
   /** One row of the attempts table, as written. */
   type AttemptRow = { personId: string; exerciseId: string; answers: { choice: number } | { text: string } | Record<string, string>; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
-  const storeAttempt = (r: AttemptRow) =>
-    db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
+  const storeAttempt = async (r: AttemptRow) => {
+    // A retry withdraws the open Flag on the earlier Attempts.
+    await db.query("DELETE FROM flags WHERE status = 'waiting' AND attempt_id IN (SELECT id FROM attempts WHERE person_id = $1 AND exercise_id = $2)", [r.personId, r.exerciseId]);
+    return db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
       newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
     ]);
+  };
   /** A short answer: equal to the Model answer it is right without the AI; else the AI marks it, or it is saved Awaiting marking. */
   const submitShortAnswer = async (e: PublishedExercise, personId: string, raw: string, reasoning: string): Promise<AttemptResult | "no-answer" | "blocked"> => {
     const text = raw.trim();
@@ -240,6 +247,22 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     /** Every Exercise a Student can open now, with its title and type as published and no Answer key. */
     async visible(): Promise<VisibleExercise[]> {
       return db.query<VisibleExercise>(`SELECT e.id, e.module_id, e.lesson_id, e.published->>'title' AS title, e.published->>'type' AS type ${OPENABLE} ORDER BY e.created_at, e.id`);
+    },
+    /**
+     * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
+     * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
+     */
+    async latestPerStudent(window: Window = {}): Promise<LatestAttempt[]> {
+      const rows = await db.query<Omit<LatestAttempt, "attempts"> & { attempts: string | number }>(
+        `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id
+              AND ($1::timestamptz IS NULL OR b.at >= $1) AND ($2::timestamptz IS NULL OR b.at < $2)) AS attempts
+         FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
+         WHERE ($1::timestamptz IS NULL OR a.at >= $1) AND ($2::timestamptz IS NULL OR a.at < $2)
+         ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
+        [window.since?.toISOString() ?? null, window.until?.toISOString() ?? null],
+      );
+      return rows.map((r) => ({ ...r, attempts: Number(r.attempts) }));
     },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
     async openable(id: string): Promise<PublishedExercise | undefined> {
