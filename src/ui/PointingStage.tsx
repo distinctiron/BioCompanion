@@ -1,8 +1,7 @@
 "use client";
 import { useRef, useState, type PointerEvent } from "react";
 import { ModelViewer } from "./ModelViewer";
-
-type Area = { x: number; y: number; w: number; h: number };
+import type { Area } from "../exercises";
 type Shown = { id: string; title: string; kind: "model" | "image" | "video"; url: string };
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 

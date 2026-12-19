@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { PointingStage } from "./PointingStage";
 
-type Area = { x: number; y: number; w: number; h: number };
+import type { Area } from "../exercises";
 type Choice = { id: string; title: string; kind: "model" | "image" | "video"; url: string };
 
 /** ExerciseEditor, Visualization-based: pick the Visualization, then mark the right area on an image or 3D model. */

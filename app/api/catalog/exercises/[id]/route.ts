@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { app, library, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
-import { exerciseInput, exercises, type ExerciseError } from "@/exercises";
+import { exerciseInput, exercises, QUESTIONS, type ExerciseError } from "@/exercises";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
@@ -18,7 +18,7 @@ const keep = (form: FormData) => {
 };
 /** The questions beside a Visualization as the form posts them: three slots. */
 function questionsOf(form: FormData) {
-  return Array.from({ length: 3 }, (_, i) => ({
+  return Array.from({ length: QUESTIONS }, (_, i) => ({
     text: text(form.get(`q${i}text`)), format: text(form.get(`q${i}format`)), truth: text(form.get(`q${i}truth`)),
     options: form.getAll(`q${i}option`).map((o) => text(o)), correct: text(form.get(`q${i}correct`)),
   }));

@@ -23,7 +23,8 @@ export type Option = { text: string; correct: boolean };
 export type Area = { x: number; y: number; w: number; h: number };
 /** A question placed beside a Visualization: true or false (`truth` is the right one) or pick one (the right option is marked). */
 export type Question = { text: string; format: "true-false" | "choice"; truth: boolean; options: Option[] };
-const QUESTIONS = 3;
+/** How many questions may sit beside a Visualization. */
+export const QUESTIONS = 3;
 /** What an Exercise says and how it is scored, Answer key included. */
 type Content = {
   title: string;

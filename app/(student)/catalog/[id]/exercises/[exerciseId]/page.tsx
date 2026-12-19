@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { app } from "@/app-context";
+import { app, library } from "@/app-context";
 import { exercises } from "@/exercises";
-import { library } from "@/app-context";
 import { PointingStage } from "@/ui/PointingStage";
 import { VisualizationView } from "@/ui/VisualizationView";
 
