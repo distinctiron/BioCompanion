@@ -10,6 +10,8 @@ import { VisualizationView } from "@/ui/VisualizationView";
 import { LabelBoard } from "@/ui/LabelBoard";
 import { cookies } from "next/headers";
 import { flags } from "@/flags";
+import { simulationDocument } from "@/simulation";
+import { SimulationFrame } from "@/ui/SimulationFrame";
 
 /**
  * Exercise: a Published Exercise a Student answers. The page is given the question and the option
@@ -34,6 +36,20 @@ export default async function ExercisePage({ params, searchParams }: { params: P
   const short = exercise.type === "short-answer";
   // A blocked answer is not stored: what was typed comes back, for a minute, in a cookie of the browser.
   const typed = short && rephrase ? decodeURIComponent((await cookies()).get("answer-draft")?.value ?? "") : "";
+  /** The questions placed beside a Visualization or a Simulation: they give the Score. */
+  const beside = exercise.questions.map((q, i) => (
+    <fieldset key={i} className="choices">
+      <legend><h3>{t.questionN} {i + 1}: {q.text}</h3></legend>
+      {q.format === "true-false" ? (
+        <>
+          <label className="check"><input type="radio" name={`answer${i}`} value="true" />{t.trueLabel}</label>
+          <label className="check"><input type="radio" name={`answer${i}`} value="false" />{t.falseLabel}</label>
+        </>
+      ) : (
+        (q.options ?? []).map((o, k) => <label key={k} className="check"><input type="radio" name={`answer${i}`} value={k} />{o}</label>)
+      )}
+    </fieldset>
+  ));
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">
@@ -104,22 +120,23 @@ export default async function ExercisePage({ params, searchParams }: { params: P
                 <p className="muted">{t.videoAnswerNote}</p>
               </>
             ) : null}
-            {exercise.questions.map((q, i) => (
-              <fieldset key={i} className="choices">
-                <legend><h3>{t.questionN} {i + 1}: {q.text}</h3></legend>
-                {q.format === "true-false" ? (
-                  <>
-                    <label className="check"><input type="radio" name={`answer${i}`} value="true" />{t.trueLabel}</label>
-                    <label className="check"><input type="radio" name={`answer${i}`} value="false" />{t.falseLabel}</label>
-                  </>
-                ) : (
-                  (q.options ?? []).map((o, k) => <label key={k} className="check"><input type="radio" name={`answer${i}`} value={k} />{o}</label>)
-                )}
-              </fieldset>
-            ))}
+            {beside}
             {choose && <p role="alert" className="alert warning">{t.answerEverything}</p>}
           </>
-                ) : short ? (
+                ) : exercise.type === "simulation" ? (
+          <>
+            <h2>{exercise.prompt}</h2>
+            {exercise.simulation && (
+              <SimulationFrame
+                doc={simulationDocument(exercise.simulation)}
+                adjustable={exercise.simulation.adjustable}
+                words={{ loading: t.simulationLoading, failed: t.simulationFailed, title: t.simulationFrameTitle, settings: t.simulationSettings, result: t.simulationResult, needsScripts: t.simulationNeedsScripts }}
+              />
+            )}
+            {beside}
+            {choose && <p role="alert" className="alert warning">{t.answerEverything}</p>}
+          </>
+        ) : short ? (
           <>
             <h2>{exercise.prompt}</h2>
             <label className="field">{t.yourAnswer}<textarea name="answer" defaultValue={typed} required /></label>

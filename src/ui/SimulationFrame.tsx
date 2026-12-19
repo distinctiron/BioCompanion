@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { FRAME_SANDBOX, HEARTBEAT_MS, REPORT_MAX, START_MS, STALL_MS, type Adjustable } from "../simulation";
+
+type Words = { loading: string; failed: string; title: string; settings: string; result: string; needsScripts: string };
+
+/**
+ * A Simulation shown in its locked frame (see src/simulation.ts for what locks it). The sliders and
+ * the result are here, in the page, not in the frame: the page sends slider values in, and shows the
+ * short text result the frame sends out, as plain text. Only messages from this frame count.
+ * A frame that does not start, or goes quiet (frozen, or navigated away), is taken out of the page
+ * and the failure is said; nothing else on the page depends on it.
+ */
+export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjustable: Adjustable[]; words: Words }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState("");
+  const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries(adjustable.map((a) => [a.id, a.value])));
+  const lastSeen = useRef(0);
+  const started = useRef(false);
+
+  // The frame is made after the page has hydrated, so the listener is there before it can speak.
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!mounted || failed) return;
+    const begun = Date.now();
+    lastSeen.current = begun;
+    const onMessage = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      const m = e.data as { type?: unknown; text?: unknown } | null;
+      lastSeen.current = Date.now();
+      if (m?.type === "error") {
+        setFailed(true); // the code did not run (it has an error): same as a frame that could not load
+        setRunning(false);
+      } else if (m?.type === "ready") {
+        started.current = true;
+        setRunning(true);
+      } else if (m?.type === "report" && typeof m.text === "string") setResult(m.text.slice(0, REPORT_MAX));
+    };
+    window.addEventListener("message", onMessage);
+    const watch = setInterval(() => {
+      const quiet = Date.now() - lastSeen.current;
+      if (quiet > (started.current ? STALL_MS : START_MS)) {
+        setFailed(true); // the frame is removed with it: the code stops running
+        setRunning(false);
+      }
+    }, HEARTBEAT_MS);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      clearInterval(watch);
+    };
+  }, [mounted, failed]);
+
+  const send = (next: Record<string, number>) => frame.current?.contentWindow?.postMessage({ type: "settings", values: next }, "*");
+
+  return (
+    <div className="sim">
+      {failed ? (
+        <p role="alert" className="alert warning">{words.failed}</p>
+      ) : (
+        <div className="sim-stage">
+          {mounted ? (
+            <iframe ref={frame} title={words.title} sandbox={FRAME_SANDBOX} srcDoc={doc} referrerPolicy="no-referrer" allow="" className="sim-frame" />
+          ) : (
+            <p className="muted">{words.loading}</p>
+          )}
+          <noscript><p className="muted">{words.needsScripts}</p></noscript>
+          {mounted && !running && <p className="muted" role="status">{words.loading}</p>}
+        </div>
+      )}
+      {adjustable.length > 0 && (
+        <fieldset className="sim-settings" disabled={failed}>
+          <legend>{words.settings}</legend>
+          {adjustable.map((a) => (
+            <label key={a.id} className="field sim-slider">
+              <span>{a.label}: <output>{values[a.id]}</output></span>
+              <input
+                type="range" min={a.min} max={a.max} step={a.step} value={values[a.id]}
+                onChange={(e) => {
+                  const next = { ...values, [a.id]: Number(e.target.value) };
+                  setValues(next);
+                  send(next);
+                }}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <p className="sim-result" aria-live="polite"><span className="muted">{words.result}: </span><span data-testid="simulation-result">{result}</span></p>
+    </div>
+  );
+}

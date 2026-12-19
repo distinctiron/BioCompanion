@@ -1,4 +1,5 @@
 import type { ExerciseError, ExerciseType, Option } from "./exercises";
+import type { SimulationSettings } from "./simulation";
 
 /**
  * What the Teacher sets for the types with more than one scored part, Answer key included:
@@ -11,6 +12,8 @@ export type Settings = {
   steps?: string[];
   visualizationId?: string;
   labels?: { text: string; x: number; y: number }[];
+  /** A Simulation's code and sliders: run in the locked frame, so Students are given them (see src/simulation.ts). */
+  simulation?: SimulationSettings;
 };
 /** What a Student is given of those settings: the questions' choices, the steps shuffled, the labels without spots. */
 export type StudentSettings = {
@@ -18,6 +21,7 @@ export type StudentSettings = {
   steps?: string[];
   visualizationId?: string;
   labels?: string[];
+  simulation?: SimulationSettings;
 };
 export type Fields = Record<string, string[]>;
 export const QUESTION_SLOTS = 5;
@@ -117,11 +121,15 @@ const quickCheckForStudent = (_id: string, s: Settings): StudentSettings => ({ q
 const orderingForStudent = (id: string, s: Settings): StudentSettings => ({ steps: shuffled(id, (s.steps ?? []).length).map((i) => s.steps![i]) });
 const labelDiagramForStudent = (_id: string, s: Settings): StudentSettings => ({ visualizationId: s.visualizationId, labels: (s.labels ?? []).map((l) => l.text) });
 
+const simulationForStudent = (_id: string, s: Settings): StudentSettings => ({ simulation: s.simulation });
+
 /** The types with settings of their own; the others (multiple choice) have none. */
 const KINDS: Partial<Record<ExerciseType, Kind>> = {
   "quick-check": { parse: parseQuickCheck, forStudent: quickCheckForStudent, score: scoreQuickCheck },
   ordering: { parse: parseOrdering, forStudent: orderingForStudent, score: scoreOrdering },
   "label-diagram": { parse: parseLabelDiagram, forStudent: labelDiagramForStudent, score: scoreLabelDiagram },
+  // Not made in the exercise editor (see simulationInput); scored through the questions beside it, not here.
+  simulation: { parse: () => ({ ok: false, error: "errTypeNotBuilt" }), forStudent: simulationForStudent, score: () => "no-answer" },
 };
 
 /** The type's settings from the raw form fields; why not, as a label name. */

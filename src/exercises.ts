@@ -2,6 +2,7 @@ import { newId, type Database } from "./db/database";
 import type { Kind } from "./media";
 import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
 import { normal, type ShortAnswerMarker } from "./marking";
+import { parseSimulation, type SimulationSettings } from "./simulation";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
@@ -19,7 +20,7 @@ export const TYPE_LABEL_KEY = {
   simulation: "typeSimulation",
 } as const satisfies Record<ExerciseType, string>;
 /** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
-export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer";
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer" | "errNeedSimulation";
 
 export type Option = { text: string; correct: boolean };
 /** The area the Teacher marked on an image or 3D model, as fractions of its width and height. */
@@ -165,6 +166,32 @@ function questionsInput(raw: unknown): Question[] | undefined {
   return out;
 }
 
+/**
+ * A Simulation Exercise from raw values: a title, a prompt, the code and its sliders (see
+ * src/simulation.ts), and at least one question beside it, because the questions give the Score.
+ * `raw.simulation` is `{ code, adjustable }`; `raw.questions` are as for a visualization-based one.
+ */
+export function simulationInput(raw: Record<string, unknown>): ExerciseInput {
+  const title = str(raw.title);
+  const prompt = str(raw.prompt);
+  if (!title) return { ok: false, error: "errNeedTitle" };
+  if (!prompt) return { ok: false, error: "errNeedPrompt" };
+  const simulation = parseSimulation(raw.simulation);
+  if (!simulation) return { ok: false, error: "errNeedSimulation" };
+  const questions = questionsInput(raw.questions);
+  if (!questions) return { ok: false, error: "errQuestionIncomplete" };
+  if (!questions.length) return { ok: false, error: "errNeedQuestion" };
+  const points = Number.parseInt(str(raw.points) || "1", 10);
+  return {
+    ok: true,
+    value: {
+      title, type: "simulation", instructions: str(raw.instructions), prompt, points: Number.isFinite(points) && points > 0 ? points : 1,
+      correctFeedback: str(raw.correctFeedback), incorrectFeedback: str(raw.incorrectFeedback),
+      options: [], settings: { simulation } satisfies { simulation: SimulationSettings }, modelAnswer: "", visualizationId: null, area: null, questions, rotate: false,
+    },
+  };
+}
+
 /** An Exercise of any type but a visualization-based one (which needs the library: see `exercises().input`). */
 export const exerciseInput = (raw: Record<string, unknown>): ExerciseInput => parse(raw, undefined);
 export type ExerciseInput = { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError };
@@ -264,7 +291,7 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const option = typeof chosen === "number" ? e.options[chosen] : undefined;
       return option ? [{ label: e.prompt, correct: option.correct }] : "no-answer";
     }
-    if (e.type === "visualization") {
+    if (e.type === "visualization" || e.type === "simulation") {
       const a = answers as { click?: { x: number; y: number }; answers?: unknown[] };
       return scoreVisualization(e, { click: a.click, answers: (a.answers ?? []).map(String) })?.parts ?? "no-answer";
     }
@@ -475,7 +502,7 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const reasoning = str(answer.reasoning);
       if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
       let given: AttemptRow["answers"];
-      if (e.type === "visualization") {
+      if (e.type === "visualization" || e.type === "simulation") {
         const scored = scoreVisualization(e, answer);
         if (!scored) return "no-answer";
         const score = share(scored.parts);
