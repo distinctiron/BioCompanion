@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { inFactoryEnv } from "./src/settings";
+import { checkModeEnv, inFactoryEnv } from "./src/settings";
+import { exampleAddress } from "./src/check/example";
 import { REQUEST_ORIGIN_HEADER } from "./src/request-origin";
 
 /**
@@ -15,9 +16,14 @@ export function requestHeaders(req: NextRequest): Headers {
 /**
  * Every request passes here. Framing: inside the factory (check mode, or a preview with a pass key)
  * the app may be shown in a frame on another site; otherwise only this app may frame its pages.
+ * In check mode a catalog page's address with its route's placeholders left in shows the seeded example.
  */
 export function proxy(req: NextRequest) {
-  const res = NextResponse.next({ request: { headers: requestHeaders(req) } });
+  const request = { headers: requestHeaders(req) };
+  const example = exampleAddress(req.nextUrl.pathname, checkModeEnv());
+  const res = example
+    ? NextResponse.rewrite(Object.assign(req.nextUrl.clone(), { pathname: example }), { request })
+    : NextResponse.next({ request });
   if (!inFactoryEnv()) {
     res.headers.set("X-Frame-Options", "SAMEORIGIN");
     res.headers.set("Content-Security-Policy", "frame-ancestors 'self'");

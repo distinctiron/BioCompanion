@@ -3,23 +3,20 @@ import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
-import { catalog, matching } from "@/catalog";
+import { catalog } from "@/catalog";
 
 /** CatalogEditor: the Teacher's start page. Lists every Subject, Drafts too, and makes new ones. */
-export default async function CatalogEditorPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function CatalogEditorPage() {
   const me = await requireRole("Teacher");
   const { t } = await labels(me);
-  const searched = (await searchParams).q ?? "";
-  const c = catalog((await app()).db);
-  const subjects = matching(await c.all(), searched, searched.trim() ? await c.allModules() : []);
+  const subjects = await catalog((await app()).db).all();
   return (
-    <Shell person={me} active="/teacher/catalog" searched={searched}>
+    <Shell person={me} active="/teacher/catalog">
       <div className="page-head">
         <h1>{t.catalog}</h1>
       </div>
       <section className="panel">
         <h2>{t.allSubjects}</h2>
-        {subjects.length === 0 && searched.trim() && <p className="muted">{t.noSubjectsFound}</p>}
         <ul className="rows" aria-label={t.allSubjects}>
           {subjects.map((s) => (
             <li key={s.id} className="row-item cols">

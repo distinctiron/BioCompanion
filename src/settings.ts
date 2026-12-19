@@ -31,7 +31,7 @@ export function readSettings(env: Env = process.env): Settings {
     factoryPassKey: env.FACTORY_PASS_KEY || undefined,
     appUrl: env.APP_URL || undefined,
   };
-  if (env.FACTORY_CHECK === "1") {
+  if (checkModeEnv(env)) {
     return { checkMode: true, sessionSecret: CHECK_SESSION_SECRET, ...optional };
   }
   const needed = ["DATABASE_URL", "BLOB_READ_WRITE_TOKEN", "RESEND_API_KEY", "SESSION_SECRET", "TEACHER_EMAIL"];
@@ -56,7 +56,12 @@ export function inFactory(s: Settings): boolean {
   return inFactoryEnv({ FACTORY_CHECK: s.checkMode ? "1" : undefined, FACTORY_PASS_KEY: s.factoryPassKey });
 }
 
+/** Check mode, from the environment alone (for the proxy, which opens no database). */
+export function checkModeEnv(env: Env = process.env): boolean {
+  return env.FACTORY_CHECK === "1";
+}
+
 /** Same as inFactory, from the environment alone (for the proxy and the layout, which open no database). */
 export function inFactoryEnv(env: Env = process.env): boolean {
-  return env.FACTORY_CHECK === "1" || Boolean(env.FACTORY_PASS_KEY);
+  return checkModeEnv(env) || Boolean(env.FACTORY_PASS_KEY);
 }

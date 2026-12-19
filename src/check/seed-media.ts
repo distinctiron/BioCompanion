@@ -95,6 +95,7 @@ async function seedPicture(db: Database, store: MediaStore, secret: string) {
   const lesson = (await db.query<{ id: string }>("SELECT id FROM lessons WHERE title = 'Diffusion' LIMIT 1"))[0];
   if (up.ok && lesson) await md.place(lesson.id, up.id);
   // A published visualization-based Exercise on that picture, with a question beside it, in the Membranes Module.
+  // The picture's id and this Exercise's are the ones src/check/example.ts names: keep their order.
   const mod = (await db.query<{ id: string }>("SELECT id FROM modules WHERE name = 'Membranes' LIMIT 1"))[0];
   if (!up.ok || !mod) return;
   const input = exerciseInput({

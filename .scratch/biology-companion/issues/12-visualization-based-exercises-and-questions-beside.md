@@ -25,17 +25,19 @@ Written in `e2e/`, test-first, going through the pages as a person would (signed
 
 ## Comments
 
-- **The app bar's search and the phone-width menu are changed here on purpose.** Both sit in the shared
-  Shell, and both were asked for by the design review of this ticket's pages (ExerciseEditor and Exercise
-  "laid out as sketched, checked at desktop and phone width"): the sketch puts `search "Search modules"`
-  in ExerciseEditor's app bar and `search "Search subjects"` in Exercise's, and at phone width the menu
-  was cut off at the edge on both. Earlier rounds took the menu fix out twice as "outside this ticket",
-  and the design review then failed again each time. They stay: the menu rule is the one `factory/build`
-  already has (from ticket 15), and the tests for both are in this ticket's own
-  `e2e/visualization-exercises.spec.ts`, on ExerciseEditor and Exercise only.
-- **Decided without the person, since the spec leaves it open:** what the app bar's search does. It asks
-  the role's catalog page for what was typed: Catalog lists the Published Subjects whose title has it;
-  CatalogEditor lists the Subjects whose title, or the name of one of whose Modules, has it. The rule is
-  `matching` in `src/catalog.ts`. The label follows the sketch by page: "Search modules" on the Catalog,
-  Media and Question queue pages of the Teacher, "Search subjects" everywhere else. ClassRoster's sketched
-  "Search students" in the app bar is left to its own ticket (the page has "Search by name").
+- **The shared Shell is not changed by this ticket.** The phone-width menu rules in `app/globals.css`
+  and the app bar are as they were before it. Earlier rounds put a wrapping menu and a search field into
+  the Shell, because the design review of ExerciseEditor and Exercise at phone width saw the menu run off
+  the side; the spec review took them out as outside the ticket, and the next round put them back. They
+  are out here: the wrapping menu rule is already on `factory/build` (commit 63466b1), so the built app
+  has it once this branch is merged, and on this branch alone the menu scrolls sideways at phone width
+  as it did before the ticket. What the app bar's search does is left open by the spec, so it is for the
+  person to settle, not for this ticket.
+- **Check mode: a catalog page opens on its route's placeholders.** `/catalog/[id]`,
+  `/catalog/[id]/lessons/[lessonId]`, `/catalog/[id]/visualizations/[vizId]`,
+  `/catalog/[id]/exercises/[exerciseId]`, `/teacher/catalog/[id]`, `/teacher/catalog/[id]/exercises/new`
+  and `/teacher/catalog/[id]/exercises/[exerciseId]`, with the placeholders left in the address, show the
+  seeded example: Cell Biology, its Lesson Diffusion, the picture "Particles crossing a membrane" and the
+  published visualization-based Exercise "Find the channel" with its question beside. The rule is
+  `exampleAddress` in `src/check/example.ts`, applied by the proxy; outside check mode a placeholder is
+  "not found". Tests: `tests/check-example.test.ts`, `e2e/check-example.spec.ts`.

@@ -1,36 +1,74 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { checkExample } from "@/check/example";
-import { app, resetApp } from "@/app-context";
+import { NextRequest } from "next/server";
+import { exampleAddress } from "@/check/example";
+import { proxy } from "../proxy";
 
+// The seeded example, by its fixed ids: the Subject Cell Biology, its Lesson Diffusion, the picture
+// "Particles crossing a membrane" and the visualization-based Exercise "Find the channel".
 const SUBJECT = "00000000-0000-4000-8000-000000000004";
+const LESSON = "00000000-0000-4000-8000-00000000000b";
+const VISUALIZATION = "00000000-0000-4000-8000-000000001000";
+const EXERCISE = "00000000-0000-4000-8000-000000001001";
 
-async function seeded() {
-  process.env.FACTORY_CHECK = "1";
-  resetApp();
-  return (await app()).db;
-}
-afterEach(() => {
-  delete process.env.FACTORY_CHECK;
-  resetApp();
+describe("check: a catalog route's placeholders stand for the seeded example", () => {
+  it("in check mode each page's address with its placeholders left in is the seeded example's address", () => {
+    expect(exampleAddress("/catalog/[id]", true)).toBe(`/catalog/${SUBJECT}`);
+    expect(exampleAddress("/catalog/[id]/lessons/[lessonId]", true)).toBe(`/catalog/${SUBJECT}/lessons/${LESSON}`);
+    expect(exampleAddress("/catalog/[id]/visualizations/[vizId]", true)).toBe(`/catalog/${SUBJECT}/visualizations/${VISUALIZATION}`);
+    expect(exampleAddress("/catalog/[id]/exercises/[exerciseId]", true)).toBe(`/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+    expect(exampleAddress("/teacher/catalog/[id]", true)).toBe(`/teacher/catalog/${SUBJECT}`);
+    expect(exampleAddress("/teacher/catalog/[id]/exercises/new", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/new`);
+    expect(exampleAddress("/teacher/catalog/[id]/exercises/[exerciseId]", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+  });
+
+  it("a placeholder is known as a browser sends it too, with its brackets encoded", () => {
+    expect(exampleAddress("/catalog/%5Bid%5D/exercises/%5BexerciseId%5D", true)).toBe(`/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+  });
+
+  it("in check mode a real id is left as it is, beside a placeholder too", () => {
+    expect(exampleAddress("/catalog/abc/exercises/def", true)).toBeUndefined();
+    expect(exampleAddress(`/catalog/${SUBJECT}`, true)).toBeUndefined();
+    expect(exampleAddress("/catalog/abc/exercises/[exerciseId]", true)).toBe(`/catalog/abc/exercises/${EXERCISE}`);
+  });
+
+  it("only the catalog's pages have an example: nothing else is given another address", () => {
+    expect(exampleAddress("/catalog", true)).toBeUndefined();
+    expect(exampleAddress("/api/catalog/subjects/[id]", true)).toBeUndefined();
+    expect(exampleAddress("/media/[id]", true)).toBeUndefined();
+    expect(exampleAddress("/catalog/%E0%A4%A", true)).toBeUndefined();
+  });
+
+  it("outside check mode a placeholder is left as it is, so the page is not found", () => {
+    expect(exampleAddress("/catalog/[id]", false)).toBeUndefined();
+    expect(exampleAddress("/teacher/catalog/[id]/exercises/[exerciseId]", false)).toBeUndefined();
+  });
 });
 
-describe("check: a route's placeholders stand for the seeded example", () => {
-  it("in check mode [id] and [exerciseId] name the seeded Subject and its visualization-based Exercise", async () => {
-    const db = await seeded();
-    const ex = await checkExample(db, true, { subjectId: "[id]", exerciseId: "%5BexerciseId%5D" });
-    expect(ex.subjectId).toBe(SUBJECT);
-    const row = (await db.query<{ title: string }>("SELECT title FROM exercises WHERE id = $1", [ex.exerciseId]))[0];
-    expect(row.title).toBe("Find the channel");
-    expect(await checkExample(db, true, { subjectId: "%5Bid%5D" })).toEqual({ subjectId: SUBJECT, exerciseId: undefined });
+describe("every request passes the proxy, which shows the example on a placeholder address", () => {
+  const env = (e: Record<string, string>) => {
+    delete process.env.FACTORY_CHECK;
+    delete process.env.FACTORY_PASS_KEY;
+    Object.assign(process.env, e);
+  };
+  afterEach(() => env({}));
+  const shown = (path: string) => proxy(new NextRequest(`http://localhost${path}`)).headers.get("x-middleware-rewrite");
+
+  it("in check mode the page of the seeded example is shown, with what was asked after the '?' kept", () => {
+    env({ FACTORY_CHECK: "1" });
+    expect(shown("/catalog/[id]/exercises/[exerciseId]?choose=1")).toBe(`http://localhost/catalog/${SUBJECT}/exercises/${EXERCISE}?choose=1`);
+    expect(shown("/teacher/catalog/[id]")).toBe(`http://localhost/teacher/catalog/${SUBJECT}`);
   });
 
-  it("in check mode real ids are left as they are", async () => {
-    const db = await seeded();
-    expect(await checkExample(db, true, { subjectId: "abc", exerciseId: "def" })).toEqual({ subjectId: "abc", exerciseId: "def" });
+  it("in check mode an address without a placeholder is shown as it is", () => {
+    env({ FACTORY_CHECK: "1" });
+    expect(shown(`/catalog/${SUBJECT}`)).toBeNull();
+    expect(shown("/login")).toBeNull();
   });
 
-  it("outside check mode a placeholder is left as it is, so the page is not found", async () => {
-    const db = await seeded();
-    expect(await checkExample(db, false, { subjectId: "[id]", exerciseId: "[exerciseId]" })).toEqual({ subjectId: "[id]", exerciseId: "[exerciseId]" });
+  it("outside check mode a placeholder address is shown as it is (not found), on a preview with a pass key too", () => {
+    env({});
+    expect(shown("/catalog/[id]")).toBeNull();
+    env({ FACTORY_PASS_KEY: "k" });
+    expect(shown("/catalog/[id]/exercises/[exerciseId]")).toBeNull();
   });
 });
