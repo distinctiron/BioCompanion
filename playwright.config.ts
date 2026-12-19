@@ -12,7 +12,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run check:serve",
-    url: `http://localhost:${port}/login`,
+    // Ready when the check sign-in answers: a route handler, not a page, makes the app first, as when
+    // the factory opens /__check/sign-in before anything else (e2e/check-inbox.spec.ts relies on it).
+    url: `http://localhost:${port}/__check/sign-in?role=Teacher`,
     reuseExistingServer: false,
     timeout: 240_000,
     env: { PORT: String(port) },

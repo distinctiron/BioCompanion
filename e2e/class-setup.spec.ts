@@ -67,8 +67,24 @@ test("Set up the class and invite students, as Teacher", async ({ page }) => {
   await page.getByRole("link", { name: "Invite students" }).first().click();
   await expect(page.getByText("Joining is closed")).toBeVisible();
 
-  // 3. See who has joined (ClassRoster, built by another ticket): the way leads there
-  await expect(page.getByRole("link", { name: "See who has joined" })).toHaveAttribute("href", "/teacher/roster");
+  // 3. See who has joined (ClassRoster)
+  await page.getByRole("link", { name: "See who has joined" }).click();
+  await expect(page).toHaveURL(/\/teacher\/roster$/);
+  await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible();
+  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Joined", "Last active"]);
+  await expect(page.getByRole("cell", { name: "Ana Jensen" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Oliver Nielsen" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Mette Lund" })).toHaveCount(0);
+  // only name, join date and last active date: no emails, no results
+  await expect(page.locator("body")).not.toContainText("@biology.example");
+  await expect(page.getByRole("link", { name: "Invite more students" })).toBeVisible();
+  await page.getByLabel("Search by name").fill("oliv");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("cell", { name: "Oliver Nielsen" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Ana Jensen" })).toHaveCount(0);
+  // the roster fits a phone
+  await page.setViewportSize({ width: 375, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });
 
 test("with no Class yet, InviteStudents sends the Teacher to ClassSetup to create it", async ({ page }) => {
@@ -88,6 +104,9 @@ test("a Student cannot open the class pages, and an anonymous visitor goes to Lo
   expect((await page.goto("/teacher/class"))?.status()).toBe(404);
   const anon = await browser.newPage();
   await anon.goto("/teacher/class/invite");
+  await expect(anon).toHaveURL(/\/login/);
+  expect((await page.goto("/teacher/roster"))?.status()).toBe(404);
+  await anon.goto("/teacher/roster");
   await expect(anon).toHaveURL(/\/login/);
 });
 

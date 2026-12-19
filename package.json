@@ -18,6 +18,8 @@
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource/outfit": "^5.3.1",
     "@google/model-viewer": "^4.4.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@vercel/blob": "^3.0.0",
     "ai": "^5.0.301",
     "next": "^16.5.3",

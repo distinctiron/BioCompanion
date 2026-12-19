@@ -1,4 +1,5 @@
 import type { Settings } from "../settings";
+import { Outbox } from "../server/outside/email";
 
 /**
  * The outside services the server reaches, each behind its own interface: the real adapter
@@ -26,12 +27,25 @@ export interface MediaStore {
 export interface AiGateway {
   generate(req: { system: string; prompt: string; model?: string }): Promise<string>;
 }
-export type OutsideServices = { email: Mailer; media: MediaStore; ai: AiGateway };
+export type OutsideServices = {
+  email: Mailer;
+  media: MediaStore;
+  ai: AiGateway;
+  /**
+   * Check mode only: every email the stand-in "sent", oldest first. A plain function rather than
+   * the Outbox itself, so whoever reads it needs no class: the app lives on globalThis and may have
+   * been made by another bundle (a route's), whose classes are not this bundle's.
+   */
+  checkMail?: () => Email[];
+};
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function outsideServices(settings: Settings, fetchFn: Fetch = (u, i) => fetch(u, i)): OutsideServices {
-  if (settings.checkMode) return { email: logMailer(), media: memoryMedia(), ai: cannedAi() };
+  if (settings.checkMode) {
+    const outbox = logMailer();
+    return { email: outbox, media: memoryMedia(), ai: cannedAi(), checkMail: () => outbox.sent() };
+  }
   return {
     email: resendMailer(settings.resendApiKey!, fetchFn),
     media: blobMedia(settings.blobToken!),
@@ -53,12 +67,9 @@ function resendMailer(key: string, fetchFn: Fetch): Mailer {
     },
   };
 }
-function logMailer(): Mailer {
-  return {
-    async send(email) {
-      console.log(`[check mode] email to ${email.to}: ${email.subject}\n${email.text}`);
-    },
-  };
+/** Check mode's mail: written to the log, and kept so the check inbox (/__check/mail) can show it. */
+function logMailer(): Outbox {
+  return new Outbox((line) => console.log(line));
 }
 
 // ---- Vercel Blob (private)
