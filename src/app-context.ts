@@ -5,11 +5,47 @@ import { outsideServices, type OutsideServices } from "./services";
 import { people, type Person, type Role } from "./people";
 import { roster } from "./roster";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
+import { teacherAccount, type Site, type TeacherAccount } from "./teacher-account";
+import { CHECK_TEACHER_EMAIL } from "./check/seed";
+import { REQUEST_ORIGIN_HEADER } from "./request-origin";
+import { serverLog } from "./server/log";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
 
-const globalCache = globalThis as unknown as { __bioApp?: Promise<App> };
+const globalCache = globalThis as unknown as { __bioApp?: Promise<App>; __bioFirstStart?: Promise<void>; __bioClockOffset?: number };
+
+/**
+ * The app's clock. Only the check clock (/__check/clock, check mode only) ever moves it ahead,
+ * so the end-to-end tests can let 30 minutes pass.
+ */
+export function now(): Date {
+  return new Date(Date.now() + (globalCache.__bioClockOffset ?? 0));
+}
+export function moveCheckClock(ms: number) {
+  globalCache.__bioClockOffset = (globalCache.__bioClockOffset ?? 0) + ms;
+}
+
+/** The one Teacher account: passkeys, setup and recovery links. */
+export async function teacherAccountOf(): Promise<TeacherAccount> {
+  const { settings, db, services } = await app();
+  return teacherAccount({ db, email: services.email, teacherEmail: settings.teacherEmail ?? CHECK_TEACHER_EMAIL, now });
+}
+
+/**
+ * Where the app is reached: APP_URL when set, else the request's own address (its URL in a route,
+ * the address proxy.ts stamps in a page). Links emailed to the Teacher are built from it and passkeys
+ * are bound to it, so its host never comes from a Host or X-Forwarded-Host header a client can send.
+ * Without APP_URL its scheme can: under `next start` Next builds the request URL's protocol from the
+ * client's X-Forwarded-Proto. Set APP_URL wherever the address must not move at all.
+ */
+export async function siteOf(req: Request | Headers): Promise<Site> {
+  const { settings } = await app();
+  if (settings.appUrl) return { origin: new URL(settings.appUrl).origin };
+  const own = req instanceof Request ? req.url : req.get(REQUEST_ORIGIN_HEADER);
+  if (!own) throw new Error(`The request carries no ${REQUEST_ORIGIN_HEADER}: is proxy.ts running?`);
+  return { origin: new URL(own).origin };
+}
 
 export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
@@ -22,18 +58,46 @@ export function app(): Promise<App> {
 }
 
 /**
- * Forgets the app, so the next call to app() reads the settings from the environment again.
- * Part of this module's interface for whoever changes the environment while running (the tests do).
+ * On first start the Teacher is emailed a link, on this site, to register the first passkey.
+ * instrumentation.ts runs it as the server starts when APP_URL says where the app is. Without
+ * APP_URL the app learns its address only from a request, so the first visit to Login runs it: a
+ * gap in the spec, which asks for the email "on first start" but lets APP_URL be unset. It runs
+ * once per server. It never fails its caller: when the email could not be sent, that is logged
+ * (only where, and the error's kind) and the next call (the next visit to Login) tries again.
+ */
+export function firstStart(site: Site): Promise<void> {
+  globalCache.__bioFirstStart ??= teacherAccountOf()
+    .then((account) => account.firstStart(site))
+    .catch((e) => {
+      globalCache.__bioFirstStart = undefined;
+      serverLog().error("first-start", e);
+    });
+  return globalCache.__bioFirstStart;
+}
+
+/**
+ * Forgets the app, so the next call to app() reads the settings from the environment again
+ * (and first start runs again). Part of this module's interface for whoever changes the
+ * environment while running (the tests do).
  */
 export function resetApp() {
   globalCache.__bioApp = undefined;
+  globalCache.__bioFirstStart = undefined;
 }
 
-/** The signed-in person of a session cookie's value, if it is good. */
+/**
+ * The signed-in person of a session cookie's value, if it is good. A Teacher's session holds only
+ * while the passkey it was signed in with is still registered; a Teacher session with no passkey
+ * is one the check sign-in or the factory pass made, and holds only inside the factory.
+ */
 export async function personFromSession(cookieValue: string | undefined): Promise<Person | undefined> {
   const { settings, db } = await app();
-  const id = openSession(cookieValue, settings.sessionSecret);
-  return id ? people(db).byId(id) : undefined;
+  const session = openSession(cookieValue, settings.sessionSecret, now().getTime());
+  if (!session) return undefined;
+  const person = await people(db).byId(session.personId);
+  if (person?.role !== "Teacher") return person;
+  if (!session.passkeyId) return inFactory(settings) ? person : undefined;
+  return (await (await teacherAccountOf()).sessionHolds(person.id, session.passkeyId)) ? person : undefined;
 }
 
 /** The signed-in person of the request a page or action is rendering, if any. */
@@ -52,6 +116,14 @@ export function safeNext(next: string | null, fallback: string): string {
   return next;
 }
 
+/** The Set-Cookie that signs the person in (a Teacher, with the passkey used). */
+export async function signInCookie(req: Request, person: Person, passkeyId?: string, opts: { remember?: boolean } = {}): Promise<string> {
+  const { settings, db } = await app();
+  await roster(db).markActive(person.id);
+  const value = sealSession({ personId: person.id, passkeyId }, settings.sessionSecret, now().getTime());
+  return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
+}
+
 /**
  * A redirect to a path on this app. The Location is the path alone, so the browser stays on
  * the address it asked: behind a proxy, or asked as 127.0.0.1, the request's own URL names
@@ -61,12 +133,10 @@ export function seeOther(path: string, headers: Record<string, string> = {}): Re
   return new Response(null, { status: 303, headers: { ...headers, location: safeNext(path, "/") } });
 }
 
-/** A redirect that signs the person in. */
+/** A redirect that signs the person in, to `next` (a path on this app, see safeNext) or else their start page. */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
-  const { settings, db } = await app();
-  await roster(db).markActive(person.id);
-  const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings) });
-  return seeOther(next, { "set-cookie": cookie });
+  const cookie = await signInCookie(req, person);
+  return seeOther(safeNext(next, startPage(person.role)), { "set-cookie": cookie });
 }
 
 /** A redirect to the sign-in page that signs the person out. */
@@ -80,9 +150,7 @@ export const notFound = () => new Response("Not found", { status: 404 });
 
 /** For a form that posts with fetch: signs the person in and answers where to go next. */
 export async function signInJson(req: Request, person: Person, next: string, opts: { remember?: boolean } = {}): Promise<Response> {
-  const { settings, db } = await app();
-  await roster(db).markActive(person.id);
-  const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
+  const cookie = await signInCookie(req, person, undefined, opts);
   return Response.json({ next: safeNext(next, "/") }, { headers: { "set-cookie": cookie } });
 }
 

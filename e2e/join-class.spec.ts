@@ -162,10 +162,10 @@ test("a Student signs in on Login with email and password; Login offers no new a
   await expect(student.getByText("Continue as teacher")).toHaveCount(0);
   await student.getByLabel("Email").fill(email);
   await student.getByLabel("Password").fill("not-my-password");
-  await student.getByRole("button", { name: "Sign in" }).click();
+  await student.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(student.locator("form").getByRole("alert")).toContainText("do not match an account");
   await student.getByLabel("Password").fill("photosynthesis-42");
-  await student.getByRole("button", { name: "Sign in" }).click();
+  await student.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(student).toHaveURL(/\/catalog$/);
   await expect(student.getByRole("heading", { name: "Subjects" })).toBeVisible();
 });

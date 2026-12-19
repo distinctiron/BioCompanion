@@ -1,17 +1,24 @@
 import { openSigned, sealSigned } from "./signed";
 
-/** The sign-in cookie: a person's id and expiry, signed with SESSION_SECRET. */
+/**
+ * The sign-in cookie: a person's id, the passkey a Teacher signed in with (if any) and the
+ * expiry, signed with SESSION_SECRET.
+ */
 export const SESSION_COOKIE = "session";
 const THIRTY_DAYS = 60 * 60 * 24 * 30;
 
-export function sealSession(personId: string, secret: string, now = Date.now()): string {
-  return sealSigned({ pid: personId, exp: Math.floor(now / 1000) + THIRTY_DAYS }, secret);
+export type Session = { personId: string; passkeyId?: string };
+
+export function sealSession(session: Session, secret: string, now = Date.now()): string {
+  const payload = { pid: session.personId, exp: Math.floor(now / 1000) + THIRTY_DAYS };
+  return sealSigned(session.passkeyId ? { ...payload, pk: session.passkeyId } : payload, secret);
 }
 
-/** The signed-in person's id, when the cookie's signature holds and it has not run out. */
-export function openSession(value: string | undefined, secret: string, now = Date.now()): string | undefined {
-  const pid = openSigned(value, secret, now)?.pid;
-  return typeof pid === "string" ? pid : undefined;
+/** The session, when the cookie's signature holds and it has not run out. */
+export function openSession(value: string | undefined, secret: string, now = Date.now()): Session | undefined {
+  const payload = openSigned(value, secret, now);
+  if (typeof payload?.pid !== "string") return undefined;
+  return typeof payload.pk === "string" ? { personId: payload.pid, passkeyId: payload.pk } : { personId: payload.pid };
 }
 
 export function isHttps(req: Request): boolean {
