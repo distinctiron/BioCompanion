@@ -67,4 +67,22 @@ describe("class progress", () => {
     await x.submit(students[0].id, e.id, { choice: "0" });
     expect((await classProgress(db)).totals).toEqual({ averageScore: null, overallCompletion: null, lessonsCompleted: null, exercisesCompleted: null });
   });
+  it("counts only Attempts and Lesson opens within the chosen period", async () => {
+    const { db, x, e, students } = await setup(5);
+    const lesson = lessons(db);
+    const lessonId = (await lesson.publishedTitles())[0].id;
+    for (const st of students) {
+      await x.submit(st.id, e.id, { choice: "0" });
+      await lesson.markOpened(st.id, lessonId);
+    }
+    // Two Students' work was two months ago: outside This week and This month, inside All time.
+    for (const st of students.slice(0, 2)) {
+      await db.query("UPDATE attempts SET at = now() - interval '60 days' WHERE person_id = $1", [st.id]);
+      await db.query("UPDATE lesson_opens SET at = now() - interval '60 days' WHERE person_id = $1", [st.id]);
+    }
+    expect((await classProgress(db, { period: "all" })).totals.averageScore).toBe(100);
+    expect((await classProgress(db)).totals.averageScore).toBe(100);
+    expect((await classProgress(db, { period: "month" })).totals).toEqual({ averageScore: null, overallCompletion: null, lessonsCompleted: null, exercisesCompleted: null });
+    expect((await classProgress(db, { period: "week" })).subjects[0].figures).toBeNull();
+  });
 });

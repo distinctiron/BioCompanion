@@ -34,20 +34,27 @@ export type ClassProgress = { totals: Totals; subjects: SubjectRow[]; struggling
 const STRUGGLING_SHOWN = 5;
 const WEAKEST_SHOWN = 3;
 
+/** The period the Teacher narrows Class progress to: the last 7 days, the last 30 days, or every Attempt. */
+export const PERIODS = ["week", "month", "all"] as const;
+export type Period = (typeof PERIODS)[number];
+const DAYS: Record<Period, number | null> = { week: 7, month: 30, all: null };
+const sinceOf = (period: Period = "all") => (DAYS[period] === null ? undefined : new Date(Date.now() - DAYS[period]! * 86_400_000));
+
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /**
  * What the Teacher sees of the Class: averages per Subject, Lesson and Exercise, never per Student.
- * Student ids are used here to count and are never returned. `subjectId` narrows it to one Subject.
+ * Student ids are used here to count and are never returned. `subjectId` narrows it to one Subject;
+ * `period` to the Attempts and Lesson opens made in it (All time when not given).
  */
-export async function classProgress(db: Database, opts: { subjectId?: string } = {}): Promise<ClassProgress> {
+export async function classProgress(db: Database, opts: { subjectId?: string; period?: Period } = {}): Promise<ClassProgress> {
   const [allSubjects, modules, visible, lessonList, opens, latest, classSize] = await Promise.all([
     catalog(db).published(),
     catalog(db).allModules(),
     exercises(db).visible(),
     lessons(db).publishedTitles(),
-    lessons(db).openedByStudents(),
-    exercises(db).latestPerStudent(),
+    lessons(db).openedByStudents(sinceOf(opts.period)),
+    exercises(db).latestPerStudent(sinceOf(opts.period)),
     people(db).studentCount(),
   ]);
   const subjects = opts.subjectId ? allSubjects.filter((s) => s.id === opts.subjectId) : allSubjects;

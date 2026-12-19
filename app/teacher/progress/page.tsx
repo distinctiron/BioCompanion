@@ -4,19 +4,22 @@ import { requireRole } from "@/ui/access";
 import { app } from "@/app-context";
 import { labels } from "@/i18n/server";
 import { catalog } from "@/catalog";
-import { classProgress, type Figures } from "@/class-progress";
+import { classProgress, PERIODS, type Figures, type Period } from "@/class-progress";
 
 const pct = (n: number | null) => (n === null ? "–" : `${n}%`);
 
 /** ClassProgress: class-wide averages per Subject, Lesson and Exercise, and where the Class struggles. Never per Student. */
-export default async function ClassProgressPage({ searchParams }: { searchParams: Promise<{ subject?: string }> }) {
+export default async function ClassProgressPage({ searchParams }: { searchParams: Promise<{ subject?: string; period?: string }> }) {
   const me = await requireRole("Teacher");
   const { t } = await labels(me);
   const { db } = await app();
   const all = await catalog(db).published();
-  const chosen = (await searchParams).subject;
+  const query = await searchParams;
+  const chosen = query.subject;
   const subjectId = all.some((s) => s.id === chosen) ? chosen : undefined;
-  const { totals, subjects, struggling, weakest } = await classProgress(db, { subjectId });
+  const period: Period = PERIODS.find((p) => p === query.period) ?? "all";
+  const periodLabel = { week: t.periodThisWeek, month: t.periodThisMonth, all: t.periodAllTime };
+  const { totals, subjects, struggling, weakest } = await classProgress(db, { subjectId, period });
   const cells = (f: Figures | null) =>
     f ? (
       <>
@@ -38,6 +41,11 @@ export default async function ClassProgressPage({ searchParams }: { searchParams
             <select name="subject" defaultValue={subjectId ?? ""}>
               <option value="">{t.allSubjects}</option>
               {all.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            </select>
+          </label>
+          <label className="field">{t.periodLabel}
+            <select name="period" defaultValue={period}>
+              {PERIODS.map((p) => <option key={p} value={p}>{periodLabel[p]}</option>)}
             </select>
           </label>
           <button className="btn ghost" type="submit">{t.showButton}</button>

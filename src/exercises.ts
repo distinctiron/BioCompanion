@@ -210,12 +210,14 @@ export function exercises(db: Database) {
      * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
      * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
      */
-    async latestPerStudent(): Promise<LatestAttempt[]> {
+    async latestPerStudent(since?: Date): Promise<LatestAttempt[]> {
       return db.query<LatestAttempt>(
         `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
-           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id) AS attempts
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id AND ($1::timestamptz IS NULL OR b.at >= $1)) AS attempts
          FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
+         WHERE $1::timestamptz IS NULL OR a.at >= $1
          ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
+        [since?.toISOString() ?? null],
       );
     },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */

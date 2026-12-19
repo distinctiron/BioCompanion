@@ -105,6 +105,12 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
   await expect(struggling.getByRole("row", { name: /Energy flow check/ })).toContainText(subject);
   await expect(struggling.getByRole("row", { name: /Energy flow check/ })).toContainText("Struggling");
 
+  // The period select narrows to Attempts made in it: today's Attempts are in This week
+  await teacher.getByLabel("Period").selectOption({ label: "This week" });
+  await teacher.getByRole("button", { name: "Show" }).click();
+  await expect(teacher.getByLabel("Period")).toHaveValue("week");
+  await expect(row().getByRole("cell").nth(1)).toHaveText("80%");
+
   // No response contains a Student's name or email, or a per-Student row
   const body = await (await teacher.request.get("/teacher/progress")).text();
   for (const p of people) {
@@ -120,6 +126,13 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
   await expect(teacher.getByRole("heading", { name: "Class progress", level: 1 })).toBeVisible();
   const widest = await teacher.evaluate(() => document.documentElement.scrollWidth);
   expect(widest).toBeLessThanOrEqual(375);
+  // the four stat tiles sit as a compact 2x2 grid, not stacked full-width
+  const tiles = teacher.getByRole("group", { name: "Class progress" }).locator(".tile");
+  const boxes = await Promise.all([0, 1, 2, 3].map(async (i) => (await tiles.nth(i).boundingBox())!));
+  expect(boxes[0].y).toBe(boxes[1].y);
+  expect(boxes[2].y).toBe(boxes[3].y);
+  expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
+  expect(boxes[3].y + boxes[3].height - boxes[0].y).toBeLessThan(240);
 });
 
 test("threat: students reach nothing of the class's, the teacher's or another's", async ({ browser }) => {
