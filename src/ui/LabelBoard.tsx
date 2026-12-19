@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Pos = { x: number; y: number } | null;
 
@@ -7,7 +7,7 @@ type Pos = { x: number; y: number } | null;
  * The Student's "label the diagram": drag each label from the list onto the picture. Where each
  * one was dropped goes to the server as hidden fields (x0, y0, …); the spots are not here to be read.
  */
-export function LabelBoard({ url, title, labels, hint, listLabel, placedText, notPlacedText }: { url: string; title: string; labels: string[]; hint: string; listLabel: string; placedText: string; notPlacedText: string }) {
+export function LabelBoard({ url, title, labels, hint, listLabel, placedText, notPlacedText, moveText }: { url: string; title: string; labels: string[]; hint: string; listLabel: string; placedText: string; notPlacedText: string; moveText: string }) {
   const [pos, setPos] = useState<Pos[]>(labels.map(() => null));
   const [drag, setDrag] = useState<{ i: number; at: { x: number; y: number } } | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -28,6 +28,28 @@ export function LabelBoard({ url, title, labels, hint, listLabel, placedText, no
     setDrag(null);
   };
   const shown = (i: number) => pos[i];
+  // Keyboard: Enter or Space on a label in the list puts it in the middle of the picture and moves
+  // focus to it there; the arrow keys then move it (a small step, or a large one with Shift).
+  const [focusPlaced, setFocusPlaced] = useState<number | null>(null);
+  const placedRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    if (focusPlaced !== null) { placedRefs.current[focusPlaced]?.focus(); setFocusPlaced(null); }
+  }, [focusPlaced]);
+  const placeByKey = (i: number) => (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    setPos((all) => all.map((p, j) => (j === i ? { x: 0.5, y: 0.5 } : p)));
+    setFocusPlaced(i);
+  };
+  const STEPS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const moveByKey = (i: number) => (e: React.KeyboardEvent) => {
+    const d = STEPS[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 0.1 : 0.01;
+    const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+    setPos((all) => all.map((p, j) => (j === i && p ? { x: clamp(p.x + d[0] * step), y: clamp(p.y + d[1] * step) } : p)));
+  };
   return (
     <div className="label-board">
       <p className="muted">{hint}</p>
@@ -36,8 +58,8 @@ export function LabelBoard({ url, title, labels, hint, listLabel, placedText, no
         <img src={url} alt={title} draggable={false} />
         {labels.map((l, i) => {
           const p = shown(i);
-          return p && <span key={i} className="chip placed" role="img" aria-label={`${l}: ${placedText}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, opacity: drag?.i === i ? 0.3 : 1 }}
-            onPointerDown={start(i)} onPointerMove={move} onPointerUp={end}>{l}</span>;
+          return p && <span key={i} ref={(el) => { placedRefs.current[i] = el; }} className="chip placed" role="button" tabIndex={0} aria-label={`${l}: ${placedText}. ${moveText}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, opacity: drag?.i === i ? 0.3 : 1 }}
+            onPointerDown={start(i)} onPointerMove={move} onPointerUp={end} onKeyDown={moveByKey(i)}>{l}</span>;
         })}
         {drag && <span className="chip placed" aria-hidden="true" style={{ left: `${drag.at.x * 100}%`, top: `${drag.at.y * 100}%`, pointerEvents: "none" }}>{labels[drag.i]}</span>}
       </div></div>
@@ -45,7 +67,7 @@ export function LabelBoard({ url, title, labels, hint, listLabel, placedText, no
         {labels.map((l, i) => (
           <li key={i}>
             {pos[i] ? <span className="muted">{l} · {placedText}</span> : (
-              <span className="chip" role="button" tabIndex={0} aria-label={`${l}: ${notPlacedText}`} onPointerDown={start(i)} onPointerMove={move} onPointerUp={end}>{l}</span>
+              <span className="chip" role="button" tabIndex={0} aria-label={`${l}: ${notPlacedText}`} onPointerDown={start(i)} onPointerMove={move} onPointerUp={end} onKeyDown={placeByKey(i)}>{l}</span>
             )}
             <input type="hidden" name={`x${i}`} value={pos[i] ? pos[i]!.x.toFixed(4) : ""} />
             <input type="hidden" name={`y${i}`} value={pos[i] ? pos[i]!.y.toFixed(4) : ""} />

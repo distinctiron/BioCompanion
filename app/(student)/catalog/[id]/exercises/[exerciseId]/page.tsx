@@ -84,7 +84,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
             {exercise.steps.map((step, j) => (
               <div key={j} className="order-row">
                 <span>{step}</span>
-                <select name={`pos${j}`} defaultValue="" aria-label={`${t.stepPosition} ${step}`}>
+                <select className="select" name={`pos${j}`} defaultValue="" aria-label={`${t.stepPosition} ${step}`}>
                   <option value="">{t.choosePlace}</option>
                   {exercise.steps!.map((_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
                 </select>
@@ -93,7 +93,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           </fieldset>
         )}
         {exercise.labels && (pictureUrl && picture
-          ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} listLabel={t.labelsList} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} />
+          ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} listLabel={t.labelsList} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} moveText={t.labelMoveKeys} />
           : <p role="alert" className="alert warning">{t.imageGone}</p>)}
         {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
         <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>

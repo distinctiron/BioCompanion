@@ -408,7 +408,7 @@ test("Complete an interactive exercise (Student): knowledge check, ordering and 
   };
   await drop("Left spot", 0.26, 0.31);
   await drop("Right spot", 0.2, 0.2);
-  await expect(student.getByRole("img", { name: /Left spot: placed/ })).toBeVisible();
+  await expect(student.getByRole("button", { name: /Left spot: placed/ })).toBeVisible();
   await student.getByRole("button", { name: "Check answer" }).click();
   await expect(result).toContainText("Score: 50%");
   await expect(result.getByRole("listitem")).toHaveText([/Left spot.*✓ Correct/, /Right spot.*✗ Incorrect/]);
