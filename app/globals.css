@@ -107,6 +107,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .stack { display: grid; gap: 1.25rem; max-width: 720px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .row.right { justify-content: flex-end; }
+.row.end { align-items: flex-end; }
 .row .grow { flex: 1 1 14rem; }
 .code { font-family: var(--font-heading); font-size: 2rem; font-weight: 600; letter-spacing: 0.12em; margin: 0; overflow-wrap: anywhere; }
 .badge { background: var(--tint-brand); color: var(--brand); border-radius: 999px; padding: 0.15rem 0.7rem; font-weight: 500; }

@@ -22,7 +22,7 @@ export default async function ClassRosterPage({ searchParams }: { searchParams: 
         <Link className="btn primary" href="/teacher/class/invite">{t.inviteMore}</Link>
       </div>
       <div className="stack">
-        <form method="get" className="row">
+        <form method="get" className="row end">
           <label className="field grow">{t.searchByName}<input name="q" defaultValue={q} /></label>
           <button className="btn ghost" type="submit">{t.search}</button>
         </form>
