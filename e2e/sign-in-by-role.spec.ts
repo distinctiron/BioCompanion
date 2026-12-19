@@ -35,6 +35,15 @@ test("signing out leads back to Login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("opening Sign out by its address signs out and leads to Login", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Student");
+  await expect(page).toHaveURL(/\/catalog$/);
+  await page.goto("/sign-out");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/catalog");
+  await expect(page).toHaveURL(/\/login/);
+});
+
 test("every page loads the factory's script in check mode", async ({ page, request }) => {
   await page.goto("/login");
   await expect(page.locator('body > script[src="/__factory/overlay.js"]')).toHaveCount(1);
