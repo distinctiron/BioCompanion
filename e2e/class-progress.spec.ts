@@ -93,7 +93,7 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
       await expect(teacher.getByRole("region", { name: "Where the class struggles" }).getByText("Energy flow check")).toHaveCount(0);
     }
   }
-  // 2. See where the class is struggling (page ClassProgress): latest Attempts are right, right, wrong... see answers
+  // 2. See where the class is struggling (page ClassProgress)
   await expect(row()).not.toContainText("Hidden");
   // latest Attempts: 4 right (first Student's retry counts), 1 wrong -> 80%; one retry over 5 Students -> 0.2
   await expect(row().getByRole("cell").nth(1)).toHaveText("80%");
@@ -124,23 +124,53 @@ test("See how the class is doing, and never one Student (Teacher)", async ({ bro
 
 test("threat: students reach nothing of the class's, the teacher's or another's", async ({ browser }) => {
   const student = await as(browser, "Student");
+  const teacher = await as(browser, "Teacher");
+  const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+  const html = async (path: string) => (await teacher.request.get(path)).text();
+
+  // Real ids, from the Teacher's own pages: a draft Subject with a draft Exercise and a published Lesson, and a draft Lesson in a published Subject
+  const catalogPage = await html("/teacher/catalog");
+  const hiddenId = new RegExp(`/teacher/catalog/(${ID})"[^>]*>[^<]*Hidden draft`).exec(catalogPage)?.[1]
+    ?? new RegExp(`Hidden draft[\\s\\S]*?/teacher/catalog/(${ID})`).exec(catalogPage)![1];
+  const cellId = new RegExp(`/teacher/catalog/(${ID})"[^>]*>[^<]*Cell Biology`).exec(catalogPage)?.[1]
+    ?? new RegExp(`Cell Biology[\\s\\S]*?/teacher/catalog/(${ID})`).exec(catalogPage)![1];
+  const hiddenPage = await html(`/teacher/catalog/${hiddenId}`);
+  const draftExercise = new RegExp(`/exercises/(${ID})`).exec(hiddenPage)![1];
+  const secretLesson = new RegExp(`/api/catalog/lessons/(${ID})`).exec(hiddenPage)![1];
+  const cellPage = await html(`/teacher/catalog/${cellId}`);
+  const draftLesson = [...cellPage.matchAll(new RegExp(`id="lesson-(${ID})"[^>]*aria-label="Lesson: ([^"]*)"`, "g"))].find((m) => m[2].includes("Osmosis"))![1];
+
   // a Student cannot open ClassProgress
   expect((await student.request.get("/teacher/progress")).status()).toBe(404);
-  // a Student's request to publish, edit or delete catalog content returns 403
-  const post = (url: string, data = {}) => student.request.post(url, { data, headers: { "content-type": "application/json" } });
-  expect((await post("/api/catalog/subjects", { title: "Mine", level: "" })).status()).toBe(403);
-  const anyId = "00000000-0000-4000-8000-000000000001";
-  expect((await post(`/api/catalog/subjects/${anyId}/publish`)).status()).toBe(403);
-  expect((await post(`/api/catalog/subjects/${anyId}`, { title: "x" })).status()).toBe(403);
-  expect((await post(`/api/catalog/exercises/${anyId}`, { title: "x" })).status()).toBe(403);
-  // a Student's request for an unpublished lesson or exercise returns 404
-  const teacher = await as(browser, "Teacher");
-  await teacher.goto("/teacher/catalog");
-  const hidden = await teacher.getByRole("link", { name: /Hidden draft/ }).first().getAttribute("href");
-  const subjectId = hidden!.split("/").filter(Boolean).pop()!;
-  expect((await student.request.get(`/catalog/${subjectId}`)).status()).toBe(404);
-  expect((await student.request.get(`/catalog/${subjectId}/exercises/${anyId}`)).status()).toBe(404);
-  expect((await student.request.get(`/catalog/${subjectId}/lessons/${anyId}`)).status()).toBe(404);
+
+  // a Student's request to publish, edit or delete catalog content returns 403, for real ids
+  const json = (url: string, data = {}) => student.request.post(url, { data, headers: { "content-type": "application/json" } });
+  const form = (url: string, data: Record<string, string>) => student.request.post(url, { form: data });
+  expect((await json("/api/catalog/subjects", { title: "Mine", level: "" })).status()).toBe(403);
+  expect((await json(`/api/catalog/subjects/${hiddenId}/publish`)).status()).toBe(403);
+  expect((await form(`/api/catalog/subjects/${hiddenId}`, { title: "Mine now", level: "" })).status()).toBe(403);
+  expect((await form(`/api/catalog/exercises/${draftExercise}`, { title: "Mine now", subject: hiddenId })).status()).toBe(403);
+  expect((await form(`/api/catalog/exercises/${draftExercise}`, { action: "publish", subject: hiddenId })).status()).toBe(403);
+  expect((await form(`/api/catalog/exercises/${draftExercise}`, { action: "delete", subject: hiddenId })).status()).toBe(403);
+  expect((await form(`/api/catalog/lessons/${draftLesson}`, { title: "Mine now", body: "" })).status()).toBe(403);
+  // ...and nothing changed: the draft Exercise is still there for the Teacher
+  expect(await html(`/teacher/catalog/${hiddenId}`)).toContain(draftExercise);
+
+  // a Student's request for an unpublished Subject, Lesson or Exercise returns 404; preview mode changes nothing
+  for (const suffix of ["", "?preview=1"]) {
+    expect((await student.request.get(`/catalog/${hiddenId}${suffix}`)).status()).toBe(404);
+    expect((await student.request.get(`/catalog/${hiddenId}/exercises/${draftExercise}${suffix}`)).status()).toBe(404);
+    expect((await student.request.get(`/catalog/${hiddenId}/lessons/${secretLesson}${suffix}`)).status()).toBe(404);
+    expect((await student.request.get(`/catalog/${cellId}/lessons/${draftLesson}${suffix}`)).status()).toBe(404);
+  }
+  // a Media file opens only through a link made on a page the person could open: a bare request gets 404
+  expect((await student.request.get(`/media/${secretLesson}`)).status()).toBe(404);
+  expect((await student.request.get(`/media/${secretLesson}?t=forged`)).status()).toBe(404);
+
+  // Not built yet by the tickets this test comes before: a Student's request for another Student's conversation
+  // (the assistant, tickets 21 and 22) and a request to remove a Student from the Class (the roster has no
+  // removal route). When they exist, their 404 and 403 belong here.
+
   // nobody signed in gets no figures either
   const stranger = await browser.newContext();
   const res = await stranger.request.get("/teacher/progress", { maxRedirects: 0 });

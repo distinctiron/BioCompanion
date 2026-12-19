@@ -58,6 +58,8 @@ export type StudentExercise = {
 export type Part = { label: string; correct: boolean };
 export type AttemptResult = { score: number; parts: Part[]; feedback: string; reasoning: string };
 export type VisibleExercise = { id: string; module_id: string; lesson_id: string | null; title: string; type: ExerciseType };
+/** A Student's latest Attempt at an Exercise; `attempts` is how many they made (a count may arrive as text). */
+export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: string | number };
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -203,6 +205,18 @@ export function exercises(db: Database) {
     /** Every Exercise a Student can open now, with its title and type as published and no Answer key. */
     async visible(): Promise<VisibleExercise[]> {
       return db.query<VisibleExercise>(`SELECT e.id, e.module_id, e.lesson_id, e.published->>'title' AS title, e.published->>'type' AS type ${OPENABLE} ORDER BY e.created_at, e.id`);
+    },
+    /**
+     * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
+     * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
+     */
+    async latestPerStudent(): Promise<LatestAttempt[]> {
+      return db.query<LatestAttempt>(
+        `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id) AS attempts
+         FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
+         ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
+      );
     },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
     async openable(id: string): Promise<PublishedExercise | undefined> {

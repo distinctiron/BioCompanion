@@ -47,4 +47,24 @@ describe("class progress", () => {
     const text = JSON.stringify(p);
     for (const st of students) expect(text).not.toContain(st.id), expect(text).not.toContain(st.email), expect(text).not.toContain(st.name);
   });
+  it("gives class-wide totals, Module progress, the Module of a struggling Exercise and the weakest Lessons", async () => {
+    const { db, x, e, students } = await setup(5);
+    const lesson = lessons(db);
+    for (const st of students) {
+      await x.submit(st.id, e.id, { choice: "1" });
+      await lesson.markOpened(st.id, (await lesson.publishedTitles())[0].id);
+    }
+    const p = await classProgress(db);
+    expect(p.totals).toEqual({ averageScore: 0, overallCompletion: 100, lessonsCompleted: 100, exercisesCompleted: 100 });
+    expect(p.subjects[0].modules).toEqual([expect.objectContaining({ name: "Energy", completion: 100 })]);
+    expect(p.subjects[0].lessonsCompleted).toBe(100);
+    expect(p.struggling[0]).toMatchObject({ title: "Q1", subject: "Cells", module: "Energy" });
+    expect(p.weakest).toEqual([expect.objectContaining({ title: "ATP", subject: "Cells", averageScore: 0 })]);
+    expect((await classProgress(db, { subjectId: "00000000-0000-4000-8000-000000000000" })).subjects).toEqual([]);
+  });
+  it("hides the totals until 5 Students have tried something", async () => {
+    const { db, x, e, students } = await setup(5);
+    await x.submit(students[0].id, e.id, { choice: "0" });
+    expect((await classProgress(db)).totals).toEqual({ averageScore: null, overallCompletion: null, lessonsCompleted: null, exercisesCompleted: null });
+  });
 });
