@@ -74,7 +74,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             <button type="submit" name="action" value="save" className="btn primary small">{t.tryAgain}</button>
           </div>
         )}
-        <div className="editor-cols">
+        <div className="editor-cols" data-type={saved?.type ?? fresh?.type ?? "multiple-choice"}>
         <div className="editor-main">
         <section className="panel form">
           <h2>{t.exerciseDetails}</h2>
@@ -110,7 +110,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
           <label className="field">{t.promptField}<textarea name="prompt" defaultValue={exercise?.prompt ?? fresh?.prompt} placeholder={t.promptPlaceholder} required /></label>
           <label className="field">{t.points}<input name="points" type="number" min={1} defaultValue={exercise?.points ?? fresh?.points ?? 1} /></label>
         </section>
-        <section className="panel form">
+        <section className="panel form type-multiple-choice">
           <h2>{t.typeSettings}</h2>
           <p className="muted">{t.optionsHint}</p>
           {Array.from({ length: Math.max(SLOTS, options.length) }, (_, i) => (
@@ -120,7 +120,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             </div>
           ))}
         </section>
-        <section className="panel form">
+        <section className="panel form type-short-answer">
           <h2>{t.modelAnswer}</h2>
           <label className="field">{t.modelAnswer}<textarea name="modelAnswer" defaultValue={exercise?.model_answer ?? fresh?.modelAnswer} placeholder={t.modelAnswerPlaceholder} /></label>
           <p className="muted">{t.modelAnswerHint}</p>

@@ -118,6 +118,30 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
   const audit = (item: string, subjectId: string | null, action: string) =>
     db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), item, subjectId, action]);
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
+  /** One row of the attempts table, as written. */
+  type AttemptRow = { personId: string; exerciseId: string; answers: { choice: number } | { text: string }; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
+  const storeAttempt = (r: AttemptRow) =>
+    db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
+      newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
+    ]);
+  /** A short answer: equal to the Model answer it is right without the AI; else the AI marks it, or it is saved Awaiting marking. */
+  const submitShortAnswer = async (e: PublishedExercise, personId: string, raw: string, reasoning: string): Promise<AttemptResult | "no-answer" | "blocked"> => {
+    const text = raw.trim();
+    if (!text) return "no-answer";
+    const exact = normal(text) === normal(e.model_answer);
+    const marking = exact ? ({ status: "marked", mark: 100 } as const) : mark ? await mark(e.prompt, e.model_answer, text) : ({ status: "unavailable" } as const);
+    if (marking.status === "blocked") return "blocked";
+    const base = { personId, exerciseId: e.id, answers: { text }, reasoning };
+    if (marking.status === "unavailable") {
+      const parts = [{ label: e.prompt, correct: false }];
+      await storeAttempt({ ...base, score: 0, parts, awaiting: true, aiMarked: false });
+      return { score: null, parts, feedback: "", reasoning, aiMarked: false, awaiting: true, answer: text };
+    }
+    const aiMarked = !exact;
+    const parts = [partOf(e.prompt, marking.mark)];
+    await storeAttempt({ ...base, score: marking.mark, parts, awaiting: false, aiMarked });
+    return { score: marking.mark, parts, feedback: marking.mark === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked, awaiting: false, answer: text };
+  };
   const api = {
     isId: (id: string) => ID.test(id),
     /** Adds a Draft Exercise to a Module, or to one of its Lessons; undefined when either is not found or they do not match. */
@@ -244,31 +268,14 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     async submit(personId: string, id: string, answer: { choice?: string; answer?: string; reasoning?: string }): Promise<AttemptResult | "no-answer" | "blocked" | undefined> {
       const e = await api.openable(id);
       if (!e) return undefined;
-      const store = (answers: object, score: number, parts: Part[], flags: { awaiting?: boolean; aiMarked?: boolean }) =>
-        db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
-          newId(), personId, id, JSON.stringify(answers), score, JSON.stringify(parts), str(answer.reasoning), !!flags.awaiting, !!flags.aiMarked,
-        ]);
-      if (e.type === "short-answer") {
-        const text = (answer.answer ?? "").trim();
-        if (!text) return "no-answer";
-        const exact = normal(text) === normal(e.model_answer);
-        const marking = exact ? ({ status: "marked", mark: 100 } as const) : mark ? await mark(e.prompt, e.model_answer, text) : ({ status: "unavailable" } as const);
-        if (marking.status === "blocked") return "blocked";
-        const aiMarked = !exact && marking.status === "marked";
-        if (marking.status === "unavailable") {
-          await store({ text }, 0, [{ label: e.prompt, correct: false }], { awaiting: true });
-          return { score: null, parts: [{ label: e.prompt, correct: false }], feedback: "", reasoning: str(answer.reasoning), aiMarked: false, awaiting: true, answer: text };
-        }
-        const parts = [partOf(e.prompt, marking.mark)];
-        await store({ text }, marking.mark, parts, { aiMarked });
-        return { score: marking.mark, parts, feedback: marking.mark === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: str(answer.reasoning), aiMarked, awaiting: false, answer: text };
-      }
+      const reasoning = str(answer.reasoning);
+      if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
       const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
       if (chosen < 0 || chosen >= e.options.length) return "no-answer";
       const correct = e.options[chosen].correct;
       const parts = [{ label: e.prompt, correct }];
-      await store({ choice: chosen }, correct ? 100 : 0, parts, {});
-      return { score: correct ? 100 : 0, parts, feedback: correct ? e.correct_feedback : e.incorrect_feedback, reasoning: str(answer.reasoning), aiMarked: false, awaiting: false };
+      await storeAttempt({ personId, exerciseId: id, answers: { choice: chosen }, score: correct ? 100 : 0, parts, reasoning, awaiting: false, aiMarked: false });
+      return { score: correct ? 100 : 0, parts, feedback: correct ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false };
     },
     /**
      * The scheduled job: marks the Attempts that are Awaiting marking, Guard first. One the AI still

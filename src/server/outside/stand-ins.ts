@@ -1,3 +1,4 @@
+import { readMarkingMessage } from "../../marking";
 import { AiFailure, type AiGateway, type AiUse, type BlockCategory, type GuardVerdict, type ModelPrompt } from "./ai";
 import { Outbox } from "./email";
 import { createOutside } from "./outside";
@@ -90,8 +91,7 @@ export class StandInAi implements AiGateway {
 /** Unscripted, the stand-in marks a short answer by the words it shares with the Model answer: all of them right, some partly, none wrong. */
 function markByOverlap(prompt: ModelPrompt): string {
   const text = prompt.messages.map((m) => m.content).join("\n");
-  const model = /Model answer: (.*)\nStudent answer \(quoted\): /.exec(text)?.[1] ?? "";
-  const student = text.split("Student answer (quoted): ")[1] ?? "";
+  const { modelAnswer: model, answer: student } = readMarkingMessage(text);
   const words = (x: string) => new Set(x.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const wanted = [...words(model)];
   const have = words(student);

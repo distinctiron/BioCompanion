@@ -128,8 +128,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .appbar { padding: 0 0.75rem; }
   .brand span { font-size: 1rem; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
-  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
-  .nav-item { white-space: nowrap; }
+  .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .sidebar li { flex: 0 0 auto; }
+  .nav-item { white-space: nowrap; width: auto; }
+  .toolbar { justify-content: flex-start; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
   .login { padding: 1.5rem 0.75rem; }
@@ -326,3 +328,11 @@ form > .page-head { margin-bottom: 0.5rem; }
 .confirm-dialog .row-item { flex-direction: column; align-items: flex-start; gap: 0.1rem; }
 .confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
 .confirm-actions form { margin: 0; }
+
+/* The Exercise editor shows only the settings of the chosen type. */
+.editor-cols[data-type="short-answer"] .type-multiple-choice { display: none; }
+.editor-cols:not([data-type="short-answer"]) .type-short-answer { display: none; }
+.editor-cols:has(select[name="type"] option[value="short-answer"]:checked) .type-multiple-choice { display: none; }
+.editor-cols:has(select[name="type"] option[value="short-answer"]:checked) .type-short-answer { display: block; }
+.editor-cols:has(select[name="type"] option[value="multiple-choice"]:checked) .type-short-answer { display: none; }
+.editor-cols:has(select[name="type"] option[value="multiple-choice"]:checked) .type-multiple-choice { display: block; }

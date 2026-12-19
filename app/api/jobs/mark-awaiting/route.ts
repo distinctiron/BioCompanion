@@ -8,7 +8,7 @@ import { app, exerciseStore } from "@/app-context";
 export async function GET(req: Request) {
   const { settings } = await app();
   if (!settings.checkMode) {
-    const secret = process.env.CRON_SECRET;
+    const secret = settings.cronSecret;
     if (!secret) return new Response("Not found", { status: 404 });
     if (req.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Forbidden", { status: 403 });
   }

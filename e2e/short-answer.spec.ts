@@ -69,3 +69,18 @@ test("Complete an interactive exercise: a short answer marked by AI (Student)", 
   await expect(row).toContainText("Marked by AI");
   await expect(row).toContainText("0%");
 });
+
+test("The Teacher's editor shows only the settings of the chosen type (ExerciseEditor)", async ({ browser }) => {
+  const teacher = await as(browser, "Teacher");
+  await teacher.goto("/teacher/catalog");
+  await teacher.getByLabel("Subject title").fill("Fungi");
+  await teacher.getByRole("button", { name: "Create subject" }).click();
+  await teacher.getByLabel("Module name").fill("Moulds");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await teacher.getByRole("region", { name: "Module 1: Moulds" }).getByRole("link", { name: "Add exercise" }).click();
+  await expect(teacher.getByLabel("Option A")).toBeVisible();
+  await expect(teacher.getByLabel("Model answer", { exact: true })).toBeHidden();
+  await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: "Short answer" });
+  await expect(teacher.getByLabel("Model answer", { exact: true })).toBeVisible();
+  await expect(teacher.getByLabel("Option A")).toBeHidden();
+});

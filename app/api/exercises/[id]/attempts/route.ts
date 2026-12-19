@@ -1,7 +1,6 @@
-import { exerciseStore, seeOther, signedInPerson } from "@/app-context";
+import { app, exerciseStore, seeOther, signedInPerson } from "@/app-context";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
-import { app } from "@/app-context";
 
 /**
  * POST /api/exercises/:id/attempts: a Student submits an Attempt. Only the chosen option and the
