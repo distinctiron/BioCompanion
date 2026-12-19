@@ -194,9 +194,15 @@ test("threat: students reach nothing of the class's, the teacher's or another's"
     expect((await student.request.get(`/media/${id}?t=forged`)).status()).toBe(404);
   }
 
-  // A Student's request for another Student's conversation is in e2e/questions.spec.ts. Not built yet by the
-  // tickets this test comes before: a request to remove a Student from the Class (the roster has no removal
-  // route). When it exists, its 403 belongs here.
+  // A Student's request for another Student's conversation is in e2e/questions.spec.ts.
+
+  // a Student's request to remove a Student from the Class returns 403, for a real Student id (their own),
+  // and nothing is removed: the Student is still signed in and still on the Teacher's roster
+  const studentId = await ownId(student);
+  const removal = await student.request.post(`/api/roster/${studentId}/remove`, { form: {}, maxRedirects: 0 });
+  expect(removal.status()).toBe(403);
+  expect((await student.request.get("/catalog")).status()).toBe(200);
+  expect(await html("/teacher/roster")).toContain(`/teacher/roster?remove=${studentId}`);
 
   // nobody signed in gets no figures either
   const stranger = await browser.newContext();
