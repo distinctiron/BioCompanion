@@ -11,6 +11,7 @@ import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { VisualizationSettings } from "./VisualizationSettings";
 import { TypeSwitch } from "./TypeSwitch";
+import { checkExample } from "../check/example";
 
 const SLOTS = 4;
 const QUESTION_SLOTS = 3;
@@ -38,11 +39,13 @@ async function typedValues(): Promise<Typed | undefined> {
 export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?: string; moduleId?: string; lessonId?: string; error?: string }) {
   const me = await requireRole("Teacher");
   const { t } = await labels(me);
-  const db = (await app()).db;
-  const subject = await catalog(db).subject(props.subjectId);
+  const { db, settings } = await app();
+  // In check mode the route's placeholders ("[id]", "[exerciseId]") stand for the seeded example.
+  const { subjectId, exerciseId } = await checkExample(db, settings.checkMode, { subjectId: props.subjectId, exerciseId: props.exerciseId });
+  const subject = await catalog(db).subject(subjectId);
   if (!subject) notFound();
-  const saved = props.exerciseId ? await exercises(db).get(props.exerciseId) : undefined;
-  if (props.exerciseId && !saved) notFound();
+  const saved = exerciseId ? await exercises(db).get(exerciseId) : undefined;
+  if (exerciseId && !saved) notFound();
   // A refused save comes back here with the reason and what the Teacher typed (kept for a minute).
   const error = props.error && props.error in t ? (props.error as ExerciseError) : undefined;
   const typed = error ? await typedValues() : undefined;
