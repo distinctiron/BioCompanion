@@ -72,7 +72,7 @@ test("Build a subject: write a lesson, publish it, edit it; Students see edits o
   const student = await as(browser, "Student");
   await student.getByRole("link", { name: "Open subject: Ecology" }).click();
   // the Module order is as the Teacher set it
-  await expect(student.locator("details.module summary")).toHaveText(["Module 1: Food webs", "Module 2: Habitats"]);
+  await expect(student.locator("details.module summary")).toHaveText([/^Module 1: Food webs/, /^Module 2: Habitats/]);
   await student.locator("details", { hasText: "Food webs" }).locator("summary").click();
   await student.getByRole("link", { name: /Producers/ }).click();
   // the Teacher's text as written: heading, paragraph, and markup shown as text

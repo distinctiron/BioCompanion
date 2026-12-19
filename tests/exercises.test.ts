@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { openCheckDatabase } from "@/db/database";
+import { migrate } from "@/db/migrate";
+import { catalog } from "@/catalog";
+import { lessons } from "@/lessons";
+import { exercises, exerciseInput } from "@/exercises";
+import { studentProgress } from "@/progress";
+
+const STUDENT = "00000000-0000-4000-8000-0000000000aa";
+const mc = (title: string, extra = {}) =>
+  exerciseInput({ title, type: "multiple-choice", prompt: "Which makes ATP?", options: ["Mitochondrion", "Nucleus", "Ribosome"], correct: "0", points: "1", ...extra });
+
+async function setup() {
+  const db = await openCheckDatabase({ seed: false });
+  await migrate(db);
+  const c = catalog(db);
+  const s = await c.createSubject({ title: "Cells", level: "" });
+  await c.publish(s.id);
+  const m = await c.addModule(s.id, { name: "Energy", summary: "" });
+  return { db, c, s, m, l: lessons(db), x: exercises(db) };
+}
+
+describe("exercise input", () => {
+  it("needs a title, a prompt, two options and exactly one marked right option", () => {
+    expect(mc("Q")).toMatchObject({ ok: true });
+    expect(mc("")).toMatchObject({ ok: false });
+    expect(mc("Q", { correct: undefined })).toMatchObject({ ok: false });
+    expect(mc("Q", { correct: "2", options: ["A", "B", ""] })).toMatchObject({ ok: false });
+    expect(mc("Q", { options: ["A"], correct: "0" })).toMatchObject({ ok: false });
+    expect(mc("Q", { type: "ordering" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("exercises", () => {
+  it("Students see Published Module Exercises only, never marked-correct options; Lesson Exercises come with the Lesson", async () => {
+    const { s, m, l, x } = await setup();
+    const input = (mc("Energy check") as { ok: true; value: never }).value;
+    const e = (await x.create({ moduleId: m.id }, input))!;
+    expect(await x.forStudent(e.id)).toBeUndefined();
+    await x.publish(e.id);
+    const seen = (await x.forStudent(e.id))!;
+    expect(JSON.stringify(seen)).not.toMatch(/correct/i);
+    expect(seen.exercise.options).toEqual(["Mitochondrion", "Nucleus", "Ribosome"]);
+    const lesson = (await l.add(m.id, { title: "ATP", body: "" }))!;
+    const le = (await x.create({ moduleId: m.id, lessonId: lesson.id }, input))!;
+    expect(le.lesson_id).toBe(lesson.id);
+    await x.publish(le.id); // a Lesson Exercise is published by its Lesson, not on its own
+    expect(await x.forStudent(le.id)).toBeUndefined();
+    await l.publish(lesson.id);
+    expect(await x.forStudent(le.id)).toBeDefined();
+    expect((await x.history(s.id)).map((h) => h.action)).toEqual(["exercise-publish", "exercise-publish"]);
+    await x.unpublish(e.id);
+    await x.remove(le.id);
+    expect((await x.history(s.id)).map((h) => h.action)).toEqual(["exercise-publish", "exercise-publish", "exercise-unpublish", "exercise-delete"]);
+    expect(await x.forStudent(le.id)).toBeUndefined();
+  });
+
+  it("scores on the server from the chosen option; the latest Attempt counts", async () => {
+    const { m, x } = await setup();
+    const e = (await x.create({ moduleId: m.id }, (mc("Q") as never as { value: never }).value))!;
+    await x.publish(e.id);
+    expect(await x.submit(STUDENT, e.id, { choice: undefined })).toBe("no-answer");
+    const wrong = await x.submit(STUDENT, e.id, { choice: "1", score: "100" } as never);
+    expect(wrong).toMatchObject({ score: 0, parts: [{ correct: false }] });
+    expect(JSON.stringify(wrong)).not.toMatch(/Mitochondrion/);
+    expect((await x.latest(STUDENT, e.id))?.score).toBe(0);
+    await x.submit(STUDENT, e.id, { choice: "0", reasoning: "It has cristae" });
+    const last = (await x.latest(STUDENT, e.id))!;
+    expect(last).toMatchObject({ score: 100, reasoning: "It has cristae" });
+    expect(await x.submit(STUDENT, e.id, { choice: "7" })).toBe("no-answer");
+  });
+});
+
+describe("Done", () => {
+  it("Exercise Done on submit; Lesson when all its Exercises are; Module when all Lessons and its own Exercises are; a new item undoes it", async () => {
+    const { db, s, m, l, x } = await setup();
+    const input = (mc("Q") as never as { value: never }).value;
+    const lesson = (await l.add(m.id, { title: "ATP", body: "" }))!;
+    const own = (await x.create({ moduleId: m.id }, input))!;
+    await x.publish(own.id);
+    const inLesson = (await x.create({ moduleId: m.id, lessonId: lesson.id }, input))!;
+    await l.publish(lesson.id);
+    const mod = async () => (await studentProgress(db, STUDENT)).find((p) => p.subject.id === s.id)!.modules[0];
+    expect(await mod()).toMatchObject({ done: false, lessons: [{ done: false }], exercises: [{ done: false, score: null }] });
+    await x.submit(STUDENT, inLesson.id, { choice: "1" });
+    expect(await mod()).toMatchObject({ done: false, lessons: [{ done: true }] });
+    await x.submit(STUDENT, own.id, { choice: "0" });
+    expect(await mod()).toMatchObject({ done: true, exercises: [{ done: true, score: 100 }] });
+    const more = (await x.create({ moduleId: m.id }, input))!;
+    await x.publish(more.id);
+    expect(await mod()).toMatchObject({ done: false });
+    expect((await studentProgress(db, "00000000-0000-4000-8000-0000000000bb"))[0].modules[0].done).toBe(false);
+  });
+});

@@ -4,14 +4,14 @@ import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
-import { lessons as lessonStore } from "@/lessons";
+import { studentProgress } from "@/progress";
 
 /** SubjectDetail: a Published Subject with its Modules as collapsible sections (no Module page). A Draft is "not found". */
 export default async function SubjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireRole("Student");
   const { t } = await labels(me);
   const { id } = await params;
-  const view = await lessonStore((await app()).db).subjectForStudent(me.id, id);
+  const view = (await studentProgress((await app()).db, me.id)).find((p) => p.subject.id === id);
   if (!view) notFound();
   const { subject, modules } = view;
   return (
@@ -24,6 +24,9 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
         <span className="spacer" />
         {subject.level && <span className="badge info">{subject.level}</span>}
       </div>
+      <p className="muted">{t.subjectCompletion}: {view.percent}%</p>
+      <progress value={view.percent} max={100} aria-label={t.subjectCompletion} />
+      <p><Link href="/progress" className="btn ghost">{t.seeProgress}</Link></p>
       <h2>{t.modules}</h2>
       {modules.length === 0 && <p className="muted">{t.noModules}</p>}
       <div className="accordion">
@@ -31,6 +34,8 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
           <details key={m.id} className="module">
             <summary>
               <strong>{t.module} {i + 1}: {m.name}</strong>
+              <span className="spacer" />
+              <span className={`badge ${m.done ? "ok" : "warn"}`}>{m.done ? t.moduleDone : m.started ? t.moduleInProgress : t.moduleNotStarted}</span>
             </summary>
             <p className="muted module-body">{m.summary || t.noModuleSummary}</p>
             <ul className="rows" aria-label={`${t.lessons}: ${m.name}`}>
@@ -39,6 +44,13 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
                   <Link href={`/catalog/${id}/lessons/${l.id}`} className="link">{t.lesson} {n + 1}: {l.title}</Link>
                   <span className="spacer" />
                   <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.lessonDone : t.lessonNotStarted}</span>
+                </li>
+              ))}
+              {m.exercises.map((e) => (
+                <li key={e.id} className="row-item">
+                  <Link href={`/catalog/${id}/exercises/${e.id}`} className="link">{t.exercise}: {e.title}</Link>
+                  <span className="spacer" />
+                  <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.lessonDone} · ${e.score}%` : t.exerciseStart}</span>
                 </li>
               ))}
             </ul>

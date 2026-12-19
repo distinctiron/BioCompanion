@@ -1,5 +1,6 @@
 import { newId, type Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
+import { exercises } from "./exercises";
 
 export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published" };
 /** What a Student reads: the text as last published. */
@@ -58,10 +59,15 @@ export function lessons(db: Database) {
       const publish = opts.publish
         ? ", status = 'published', published_title = $2, published_body = $3"
         : "";
-      return (await db.query<Lesson>(`UPDATE lessons SET title = $2, body = $3${publish} WHERE id = $1 RETURNING ${cols}`, [id, p.title.trim(), p.body]))[0];
+      const saved = (await db.query<Lesson>(`UPDATE lessons SET title = $2, body = $3${publish} WHERE id = $1 RETURNING ${cols}`, [id, p.title.trim(), p.body]))[0];
+      // A Lesson's Exercises are published with it.
+      if (saved && opts.publish) await exercises(db).publishWithLesson(id);
+      return saved;
     },
     async publish(id: string): Promise<Lesson | undefined> {
-      return (await db.query<Lesson>(`UPDATE lessons SET status = 'published', published_title = title, published_body = body WHERE id = $1 RETURNING ${cols}`, [id]))[0];
+      const saved = (await db.query<Lesson>(`UPDATE lessons SET status = 'published', published_title = title, published_body = body WHERE id = $1 RETURNING ${cols}`, [id]))[0];
+      if (saved) await exercises(db).publishWithLesson(id);
+      return saved;
     },
     /** The Teacher's view of one Lesson, Draft or not. */
     async get(id: string): Promise<Lesson | undefined> {

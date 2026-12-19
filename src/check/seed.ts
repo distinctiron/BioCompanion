@@ -3,6 +3,7 @@ import { people } from "../people";
 import { catalog } from "../catalog";
 import { lessons } from "../lessons";
 import { classes } from "../class";
+import { exercises, exerciseInput } from "../exercises";
 
 /**
  * The data check mode starts with: one person for each role (the first of each role is
@@ -22,10 +23,20 @@ export async function seed(db: Database): Promise<void> {
     cellModules.push(await c.addModule(cell.id, { name, summary }));
   }
   const organelles = (await l.add(cellModules[0].id, { title: "Organelles", body: "## What are organelles?\nOrganelles are the small working parts of a cell.\n\nThe nucleus holds the DNA." }))!;
+  // A Lesson Exercise (published with its Lesson) and a Module Exercise, both multiple choice.
+  const x = exercises(db);
+  const mc = (title: string, prompt: string, options: string[], correct: number, extra: Record<string, string> = {}) => {
+    const r = exerciseInput({ title, type: "multiple-choice", prompt, options, correct: String(correct), instructions: "Choose one answer.", ...extra });
+    if (!r.ok) throw new Error(r.error);
+    return r.value;
+  };
+  await x.create({ lessonId: organelles.id }, mc("Quick check: organelle roles", "Which organelle holds the DNA?", ["The nucleus", "The ribosome", "The cell wall"], 0, { correctFeedback: "Yes, the nucleus holds the DNA.", incorrectFeedback: "Not quite. Re-read the lesson on organelles." }));
   await l.publish(organelles.id);
   const diffusion = (await l.add(cellModules[1].id, { title: "Diffusion", body: "## What is diffusion?\nParticles spread from a crowded side to a sparse side.\n\n## Factors that affect the rate\nTemperature and the concentration gradient." }))!;
   await l.publish(diffusion.id);
   await l.add(cellModules[1].id, { title: "Osmosis (unfinished)", body: "Still being written." });
+  const atp = (await x.create({ moduleId: cellModules[2].id }, mc("Where is ATP made?", "Which organelle makes most of the cell's ATP?", ["Mitochondrion", "Nucleus", "Golgi apparatus"], 0, { correctFeedback: "Right: the mitochondrion.", incorrectFeedback: "Not this time. Think about the powerhouse of the cell." })))!;
+  await x.publish(atp.id);
   await c.publish(cell.id);
   const genetics = await c.createSubject({ title: "Genetics", level: "2.g" });
   await c.addModule(genetics.id, { name: "DNA", summary: "Structure of DNA" });
