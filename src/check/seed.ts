@@ -4,6 +4,7 @@ import { catalog } from "../catalog";
 import { lessons } from "../lessons";
 import { classes } from "../class";
 import { exercises, exerciseInput } from "../exercises";
+import { flags } from "../flags";
 
 /** The seeded Teacher's address: in check mode it stands for TEACHER_EMAIL. */
 export const CHECK_TEACHER_EMAIL = "teacher@biology.example";
@@ -83,4 +84,14 @@ export async function seed(db: Database): Promise<void> {
       await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), id, role, content, at]);
     }
   }
+
+  // Flags on the AI's marks, after everything above so its ids keep their places: Ana's, already
+  // reviewed (the Exercise page shows the decision), and Oliver's, still waiting (FlaggedAnswers has one to show).
+  const f = flags(db);
+  await f.flag(ana.id, explain.id, "I think I explained the gradient.");
+  const [reviewed] = await f.waiting();
+  await f.decide(reviewed.id, { mark: undefined, comment: "Half marks stand: say that particles move down the concentration gradient." });
+  const oliver = (await peopleStore.findOrCreate({ email: "oliver@biology.example", name: "Oliver Nielsen", role: "Student", seeded: true }))!;
+  await exercises(db, async () => ({ status: "marked", mark: 0 })).submit(oliver.id, explain.id, { answer: "Particles spread out from high to low concentration until they are even." });
+  await f.flag(oliver.id, explain.id, "I said high to low concentration, which is the gradient.");
 }

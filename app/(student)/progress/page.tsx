@@ -71,6 +71,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                 <Link href={`/catalog/${f.subjectId}/exercises/${f.exerciseId}`} className="link">{f.title}</Link>
                 <span className="spacer" />
                 <span className={`badge ${f.status === "changed" ? "ok" : "info"}`}>{f.status === "waiting" ? t.flagWaitingShort : f.status === "kept" ? t.flagKept : t.flagChanged}</span>
+                {f.comment && <span className="muted">{t.teacherComment}: {f.comment}</span>}
               </li>
             ))}
           </ul>

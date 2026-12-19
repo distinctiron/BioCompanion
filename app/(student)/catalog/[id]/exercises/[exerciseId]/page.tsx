@@ -72,6 +72,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
             <p><span className={`badge ${flag.status === "changed" ? "ok" : "info"}`}>{flag.status === "waiting" ? t.flagWaiting : flag.status === "kept" ? t.flagKept : t.flagChanged}</span></p>
           )}
           {flag?.note && <p className="muted">{flag.note}</p>}
+          {flag?.comment && <p>{t.teacherComment}: {flag.comment}</p>}
           {flagError && <p role="alert" className="alert warning">{t.flagRefused}</p>}
           {result.aiMarked && !result.awaiting && !flag && (
             <form action={`/api/exercises/${exercise.id}/flag`} method="post" className="form">
