@@ -3,9 +3,9 @@ import { readCookie } from "../cookies";
 /** The app's own labels, in English and Dansk. Content the Teacher writes is never translated. */
 export const LANGUAGES = ["en", "da"] as const;
 export type Lang = (typeof LANGUAGES)[number];
-/** Each language's name, written in that language: the same whichever labels are showing. */
 /** The cookie that keeps the language picked on this device. */
 export const LANG_COOKIE = "lang";
+/** Each language's name, written in that language: the same whichever labels are showing. */
 export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", da: "Dansk" };
 
 const en = {
