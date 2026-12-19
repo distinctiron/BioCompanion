@@ -189,3 +189,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .search-row { flex-wrap: nowrap; }
 .search-row input { min-width: 0; flex: 1 1 8rem; box-sizing: border-box; }
 .search-row .btn { margin-right: 0; flex: none; }
+
+/* CatalogEditor: a Lesson's Visualizations, and the add-lesson form set apart from the Lessons above it */
+.lesson-visualizations { display: grid; gap: 0.6rem; margin-top: 1.25rem; }
+.lesson-visualizations h4 { font-family: var(--font-heading); font-size: 1rem; font-weight: 600; margin: 0; }
+.lesson-visualizations p, .lesson-visualizations .rows { margin: 0; }
+.lesson-visualizations .rows:empty { display: none; }
+.embed-row { align-items: flex-end; }
+.embed-row .link { padding: 0.6rem 0; }
+.add-lesson { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+/* The buttons of a row keep to its right edge, also when they wrap under its text */
+.row-item .inline { margin-left: auto; }

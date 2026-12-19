@@ -28,6 +28,7 @@ export default async function VisualizationPage({ params }: { params: Promise<{ 
       </nav>
       <div className="page-head"><h1>{viz.title}</h1></div>
       <VisualizationView viz={viz} url={url} t={t} />
+      <div className="actions"><Link href={`/catalog/${id}`} className="btn ghost">{t.backToSubject}</Link></div>
     </Shell>
   );
 }

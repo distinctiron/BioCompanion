@@ -188,6 +188,8 @@ test("The seeded Subject, Lesson and Visualization are reached from the Catalog,
   await expect(page.getByRole("heading", { name: "Particles crossing a membrane", level: 1 })).toBeVisible();
   const img = page.getByRole("img", { name: "Particles crossing a membrane" });
   await expect.poll(() => img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await page.getByRole("link", { name: "Back to subject" }).click();
+  await expect(page).toHaveURL(CELL);
   // CatalogEditor, for the Teacher
   const teacher = await as(browser, "Teacher");
   await teacher.getByRole("link", { name: /Cell Biology/ }).first().click();

@@ -86,7 +86,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                   <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
                 </div>
               </form>
-              <div className="form" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
+              <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
                 <h4>{t.visualizations}</h4>
                 {(placed.get(l.id) ?? []).length === 0 && <p className="muted">{t.noPlacedVisualizations}</p>}
                 <ul className="rows" aria-label={`${t.visualizations}: ${l.title}`}>
@@ -104,7 +104,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                     </li>
                   ))}
                 </ul>
-                <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="row" aria-label={`${t.embedVisualization}: ${l.title}`}>
+                <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="row embed-row" aria-label={`${t.embedVisualization}: ${l.title}`}>
                   <input type="hidden" name="subject" value={id} />
                   <input type="hidden" name="action" value="embed" />
                   <label className="field grow">{t.chooseVisualization}
@@ -119,7 +119,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
               </div>
             </div>
           ))}
-          <form className="form" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
+          <form className="form add-lesson" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
             <input type="hidden" name="subject" value={id} />
             <label className="field">{t.lessonTitle}<input name="title" required /></label>
             <div><button type="submit" className="btn ghost">{t.addLesson}</button></div>
