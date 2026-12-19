@@ -152,3 +152,55 @@ describe("check mode's seeded Visualization", () => {
     expect(ids[0]).toMatch(/^00000000-0000-4000-8000-/);
   });
 });
+
+describe("deleting a Visualization from the library", () => {
+  it("first says which Lessons use it, with their Subject and Module", async () => {
+    const { m, l, md } = await setup();
+    const a = (await md.upload({ title: "A", filename: "a.png", data: PNG }) as { ok: true; id: string }).id;
+    const first = (await l.add(m.id, { title: "Bilayer", body: "" }))!;
+    const second = (await l.add(m.id, { title: "Diffusion", body: "" }))!;
+    await md.place(second.id, a);
+    await md.place(first.id, a);
+    expect(await md.usage(a)).toEqual([
+      { lessonId: first.id, lesson: "Bilayer", lessonNumber: 1, subject: "Cells", module: "Membranes", moduleNumber: 1 },
+      { lessonId: second.id, lesson: "Diffusion", lessonNumber: 2, subject: "Cells", module: "Membranes", moduleNumber: 1 },
+    ]);
+    expect(await md.usage("not-an-id")).toEqual([]);
+  });
+
+  it("removes it from every Lesson, deletes the file and writes an audit entry with the item and time", async () => {
+    const { db, c, s, m, l } = await setup();
+    const files = new Map<string, Uint8Array>();
+    const store = {
+      async uploadTarget() { return { via: "app" as const }; },
+      async put(key: string, data: Uint8Array) { files.set(key, data); return { key }; },
+      async head(key: string, n: number) { const f = files.get(key); return f && { size: f.length, start: f.subarray(0, n) }; },
+      async read(key: string) { return files.get(key); },
+      async remove(key: string) { files.delete(key); },
+    };
+    const md = media(db, store, "secret");
+    const a = (await md.upload({ title: "Cell picture", filename: "a.png", data: PNG }) as { ok: true; id: string }).id;
+    const keep = (await md.upload({ title: "Keep", filename: "k.png", data: PNG }) as { ok: true; id: string }).id;
+    const lesson = (await l.add(m.id, { title: "L", body: "" }))!;
+    await md.place(lesson.id, a);
+    await md.place(lesson.id, keep);
+    await c.publish(s.id);
+    await l.publish(lesson.id);
+    const link = await md.link(a);
+    expect(await md.forStudent(a)).toBeDefined();
+
+    expect(await md.remove(a)).toMatchObject({ title: "Cell picture" });
+    expect(await md.forStudent(a)).toBeUndefined();
+    expect((await md.forLesson(lesson.id)).map((v) => v.title)).toEqual(["Keep"]);
+    expect((await md.forSubject(s.id)).map((v) => v.title)).toEqual(["Keep"]);
+    expect(await md.open(a, link.token)).toBeUndefined();
+    expect((await md.library()).map((v) => v.title)).toEqual(["Keep"]);
+    expect(files.size).toBe(1);
+    const entry = (await c.auditLog()).find((e) => e.action === "delete");
+    expect(entry).toMatchObject({ item: "Visualization: Cell picture", action: "delete" });
+    expect(new Date(entry!.at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+
+    expect(await md.remove(a)).toBeUndefined(); // already gone: nothing more is written
+    expect((await c.auditLog()).filter((e) => e.action === "delete")).toHaveLength(1);
+  });
+});

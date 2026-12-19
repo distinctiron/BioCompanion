@@ -5,6 +5,8 @@ import type { MediaStore, UploadTarget } from "./services";
 export type Kind = "model" | "image" | "video";
 export type Visualization = { id: string; title: string; kind: Kind; content_type: string; size: number };
 export type LibraryEntry = Visualization & { usedIn: string[] };
+/** A Lesson a Visualization is placed in, with where that Lesson sits in the Catalog. */
+export type Usage = { lessonId: string; lesson: string; lessonNumber: number; subject: string; module: string; moduleNumber: number };
 
 export const MAX_BYTES = 200 * 1024 * 1024;
 /** How long a media link works. */
@@ -188,6 +190,36 @@ export function media(db: Database, store: MediaStore, secret: string, now: () =
           [id],
         )
       )[0];
+    },
+    /** The Lessons a Visualization is placed in, by Subject, Module and Lesson order, numbered as Students see them: what deleting it would change. */
+    async usage(id: string): Promise<Usage[]> {
+      if (!ID.test(id)) return [];
+      return db.query<Usage>(
+        `SELECT l.id AS "lessonId", l.title AS lesson, s.title AS subject, m.name AS module,
+           (SELECT count(*)::int FROM lessons o WHERE o.module_id = l.module_id AND o.position <= l.position) AS "lessonNumber",
+           (SELECT count(*)::int FROM modules o WHERE o.subject_id = m.subject_id AND o.position <= m.position) AS "moduleNumber"
+         FROM lesson_visualizations lv JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
+         WHERE lv.visualization_id = $1 ORDER BY s.title, m.position, l.position`,
+        [id],
+      );
+    },
+    /**
+     * Deletes a Visualization: out of every Lesson it was placed in, out of the library, its file
+     * out of the media store, and an audit entry with the item and time. Undefined when there was none.
+     */
+    async remove(id: string): Promise<Visualization | undefined> {
+      if (!ID.test(id)) return undefined;
+      const gone = (
+        await db.query<Visualization & { storage_key: string }>(
+          "DELETE FROM visualizations WHERE id = $1 RETURNING id, title, kind, content_type, size::int AS size, storage_key",
+          [id],
+        )
+      )[0];
+      if (!gone) return undefined;
+      await db.query("INSERT INTO audit_log (id, item, action) VALUES ($1, $2, 'delete')", [newId(), `Visualization: ${gone.title}`]);
+      await store.remove(gone.storage_key);
+      const { storage_key: _, ...viz } = gone;
+      return viz;
     },
     async get(id: string): Promise<Visualization | undefined> {
       return ID.test(id) ? (await db.query<Visualization>(`SELECT ${cols} FROM visualizations v WHERE v.id = $1`, [id]))[0] : undefined;
