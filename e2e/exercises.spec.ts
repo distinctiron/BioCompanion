@@ -42,8 +42,8 @@ test("Add an interactive exercise (Teacher)", async ({ browser }) => {
   await expect(teacher.getByRole("heading", { name: "Write exercise", level: 1 })).toBeVisible();
   const type = teacher.getByRole("combobox", { name: /^Type/ });
   await expect(type.locator("option")).toHaveText([
-    "Quick knowledge check (not available yet)", "Multiple choice", "Label the diagram (not available yet)", "Short answer (not available yet)",
-    "Ordering (not available yet)", "Visualization-based (not available yet)", "Simulation (not available yet)",
+    "Quick knowledge check", "Multiple choice", "Label the diagram", "Short answer",
+    "Ordering", "Visualization-based (not available yet)", "Simulation (not available yet)",
   ]);
   await type.selectOption({ label: "Multiple choice" });
   await teacher.getByLabel("Exercise title").fill("Root check");
@@ -155,8 +155,9 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await expect(cell.getByRole("group", { name: "Module 1: Cell structure" })).toContainText("Lesson: OrganellesDone");
   await expect(cell.getByRole("group", { name: "Module 1: Cell structure" })).toContainText("Exercise: Quick check: organelle roles100%");
   await expect(cell.getByRole("group", { name: "Module 2: Membranes" })).toContainText("Not started");
-  await expect(student.getByTestId("completed")).toHaveText("2");
-  await expect(student.getByTestId("average")).toHaveText("100%");
+  // with the seeded short answer the Student was marked "partly" on (50%)
+  await expect(student.getByTestId("completed")).toHaveText("3");
+  await expect(student.getByTestId("average")).toHaveText("83%");
   await expect(student.getByText("Subjects in progress")).toBeVisible();
   // the latest Attempts, newest first; one opens its Exercise to review
   const recent = student.getByRole("table", { name: "Recent attempts" });
@@ -168,7 +169,7 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await student.goBack();
   await student.getByRole("combobox", { name: "Period" }).selectOption({ label: "This week" });
   await student.getByRole("button", { name: "Show" }).click();
-  await expect(student.getByTestId("completed")).toHaveText("2");
+  await expect(student.getByTestId("completed")).toHaveText("3");
   // phone width
   await student.setViewportSize({ width: 390, height: 800 });
   await expect(student.getByRole("heading", { name: "Your progress" })).toBeVisible();
@@ -270,4 +271,161 @@ test("A Student cannot read the answer from the page or send a score", async ({ 
   // a Student cannot use the Teacher's editing actions
   const forbidden = await student.request.post("/api/catalog/exercises/new", { form: { title: "x" }, maxRedirects: 0 });
   expect(forbidden.status()).toBe(403);
+});
+
+// The three types with several scored parts. They sit in this file, after the tests above: the seeded Student is shared, and the
+// totals on Progress that those tests read would change if these ran beside them.
+/** Teacher: a published Subject "Kinds" with one Module "Plants" and three Exercises, one of each new type. */
+async function writeKinds(teacher: Page) {
+  await teacher.goto("/teacher/catalog");
+  await teacher.getByLabel("Subject title").fill("Kinds");
+  await teacher.getByRole("button", { name: "Create subject" }).click();
+  await teacher.getByLabel("Module name").fill("Plants");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await teacher.getByRole("button", { name: "Publish", exact: true }).click();
+  const start = async (type: string, title: string) => {
+    await teacher.getByRole("region", { name: "Module 1: Plants" }).getByRole("group", { name: "Exercises: Plants" }).getByRole("link", { name: "Add exercise" }).click();
+    await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: type });
+    await teacher.getByLabel("Exercise title").fill(title);
+    await teacher.getByLabel("Prompt").fill(`${title}: do it`);
+  };
+  const publish = async () => {
+    await teacher.getByRole("button", { name: "Publish exercise" }).click();
+    await expect(teacher.getByText("Published", { exact: true }).first()).toBeVisible();
+    await teacher.getByRole("link", { name: "Kinds" }).click();
+  };
+
+  // Knowledge check: only its own settings are shown
+  await start("Quick knowledge check", "Plant quiz");
+  await expect(teacher.getByLabel("Step 1")).toBeHidden();
+  await expect(teacher.getByLabel("Option A", { exact: true })).toBeHidden();
+  await teacher.getByLabel("Question 1", { exact: true }).fill("Plants make oxygen.");
+  await teacher.getByRole("radio", { name: "Right answer 1: True" }).check();
+  await teacher.getByLabel("Question 2", { exact: true }).fill("Which organelle does photosynthesis?");
+  await teacher.getByLabel("Format 2").selectOption("choice");
+  await teacher.getByLabel("Choice A (Question 2)").fill("Chloroplast");
+  await teacher.getByLabel("Choice B (Question 2)").fill("Nucleus");
+  await teacher.getByRole("radio", { name: "Correct 2A" }).check();
+  await publish();
+
+  // Ordering
+  await start("Ordering", "Water path");
+  await expect(teacher.getByLabel("Question 1", { exact: true })).toBeHidden();
+  await teacher.getByLabel("Step 1", { exact: true }).fill("Water enters the root");
+  await teacher.getByLabel("Step 2", { exact: true }).fill("Water moves up the xylem");
+  await teacher.getByLabel("Step 3", { exact: true }).fill("Water leaves the leaf");
+  await publish();
+
+  // Label the diagram: a refused save keeps what was typed, then the spots are marked on the picture
+  await start("Label the diagram", "Label the membrane picture");
+  await teacher.getByRole("combobox", { name: "Visualization", exact: true }).selectOption({ label: "Particles crossing a membrane" });
+  await teacher.getByLabel("Label 1", { exact: true }).fill("Left spot");
+  await teacher.getByRole("button", { name: "Publish exercise" }).click();
+  await expect(teacher.locator(".alert.error")).toContainText("give every label a spot");
+  await expect(teacher.getByLabel("Label 1", { exact: true })).toHaveValue("Left spot");
+  const board = teacher.locator(".spot-board img");
+  const mark = async (n: number, fx: number, fy: number) => {
+    await teacher.getByRole("button", { name: `Mark spot for label ${n}` }).click();
+    await board.scrollIntoViewIfNeeded();
+    const box = (await board.boundingBox())!;
+    await teacher.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+  };
+  await mark(1, 0.25, 0.3);
+  await teacher.getByRole("button", { name: "Add label" }).click();
+  await teacher.getByLabel("Label 2", { exact: true }).fill("Right spot");
+  await mark(2, 0.75, 0.7);
+  await expect(teacher.getByText("Spot marked")).toHaveCount(2);
+  await publish();
+}
+
+test("Complete an interactive exercise (Student): knowledge check, ordering and label the diagram, with partial credit", async ({ browser }) => {
+  test.setTimeout(150_000);
+  await writeKinds(await as(browser, "Teacher"));
+  const student = await as(browser, "Student");
+  const pages: string[] = [];
+  student.on("response", async (r) => { if (r.url().includes("/exercises/") && r.request().resourceType() === "document") pages.push(await r.text().catch(() => "")); });
+  // 1. Open a subject (page SubjectDetail)
+  await student.getByRole("link", { name: "Open subject: Kinds" }).click();
+  const plants = student.locator("details", { hasText: "Plants" });
+  await plants.locator("summary").click();
+  const row = (title: string) => plants.getByRole("listitem").filter({ hasText: title });
+  await expect(row("Plant quiz")).toContainText("Quick knowledge check");
+  await expect(row("Water path")).toContainText("Ordering");
+  await expect(row("Label the membrane picture")).toContainText("Label the diagram");
+  const open = async (title: string) => {
+    await student.goto("/catalog");
+    await student.getByRole("link", { name: "Open subject: Kinds" }).click();
+    await student.locator("details", { hasText: "Plants" }).locator("summary").click();
+    await student.locator("details", { hasText: "Plants" }).getByRole("link", { name: new RegExp(title) }).click();
+    await expect(student.getByRole("heading", { name: `Exercise: ${title}`, level: 1 })).toBeVisible();
+  };
+  const result = student.getByRole("region", { name: "Your result" });
+
+  // 2-3. Knowledge check: one of two parts right is 50%
+  await plants.getByRole("link", { name: /Plant quiz/ }).click();
+  await expect(student.getByRole("heading", { name: "Exercise: Plant quiz", level: 1 })).toBeVisible();
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await expect(student.getByText("Choose an answer first.")).toBeVisible();
+  await student.getByRole("group", { name: /1\. Plants make oxygen/ }).getByRole("radio", { name: "True" }).check();
+  await student.getByRole("group", { name: /2\. Which organelle/ }).getByRole("radio", { name: "Nucleus" }).check();
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 50%");
+  await expect(result.getByRole("listitem")).toHaveText([/Plants make oxygen.*✓ Correct/, /Which organelle.*✗ Incorrect/]);
+  await expect(result).toContainText("The correct answers are not shown");
+  await student.getByRole("group", { name: /2\. Which organelle/ }).getByRole("radio", { name: "Chloroplast" }).check();
+  await student.getByRole("group", { name: /1\. Plants make oxygen/ }).getByRole("radio", { name: "True" }).check();
+  await student.getByRole("button", { name: "Try again" }).click();
+  await expect(result).toContainText("Score: 100%");
+
+  // Ordering: the steps come mixed up; two in the right place of three is not a full mark
+  await open("Water path");
+  const place: Record<string, string> = { "Water enters the root": "1", "Water moves up the xylem": "2", "Water leaves the leaf": "3" };
+  const selects = student.getByRole("combobox");
+  const names = await selects.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!));
+  expect(names.map((n) => n.replace("Place of ", ""))).not.toEqual(Object.keys(place));
+  for (const n of names) await student.getByLabel(n, { exact: true }).selectOption(place[n.replace("Place of ", "")]);
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 100%");
+  const [a, b] = names;
+  for (const n of names.slice(2)) await student.getByLabel(n, { exact: true }).selectOption(place[n.replace("Place of ", "")]);
+  await student.getByLabel(a, { exact: true }).selectOption(place[b.replace("Place of ", "")]);
+  await student.getByLabel(b, { exact: true }).selectOption(place[a.replace("Place of ", "")]);
+  await student.getByRole("button", { name: "Try again" }).click();
+  await expect(result).toContainText("Score: 33%");
+
+  // Label the diagram: drag each label onto its spot; one near, one far
+  await open("Label the membrane picture");
+  const img = student.locator(".spot-board img");
+  const drop = async (label: string, fx: number, fy: number) => {
+    const chip = student.getByRole("button", { name: new RegExp(`^${label}:`) });
+    await chip.scrollIntoViewIfNeeded();
+    const c = (await chip.boundingBox())!;
+    await student.mouse.wheel(0, 0);
+    const box = (await img.boundingBox())!;
+    await student.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+    await student.mouse.down();
+    await student.mouse.move(box.x + box.width * fx, box.y + box.height * fy, { steps: 6 });
+    await student.mouse.up();
+  };
+  await drop("Left spot", 0.26, 0.31);
+  await drop("Right spot", 0.2, 0.2);
+  await expect(student.getByRole("button", { name: /Left spot: placed/ })).toBeVisible();
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 50%");
+  await expect(result.getByRole("listitem")).toHaveText([/Left spot.*✓ Correct/, /Right spot.*✗ Incorrect/]);
+  await drop("Left spot", 0.24, 0.29);
+  await drop("Right spot", 0.76, 0.69);
+  await student.getByRole("button", { name: "Try again" }).click();
+  await expect(result).toContainText("Score: 100%");
+
+  // 4. See progress (page Progress): the latest of each counts
+  await student.getByRole("link", { name: "See progress" }).click();
+  await expect(student.getByRole("heading", { name: "Your progress", level: 1 })).toBeVisible();
+  for (const t of ["Plant quiz", "Water path", "Label the membrane picture"]) await expect(student.getByText(t).first()).toBeVisible();
+  await expect(student.getByText("33%").first()).toBeVisible();
+
+  // The Exercise pages' data held no answers, no order and no positions
+  const all = pages.join("\n");
+  expect(all).toContain("Water path");
+  expect(all).not.toMatch(/\\?"correct\\?"|labelX|0\.2[0-9]{3}|0\.7[0-9]{3}|0\.3000/);
 });

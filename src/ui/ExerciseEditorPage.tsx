@@ -6,11 +6,14 @@ import { labels } from "../i18n/server";
 import { app } from "../app-context";
 import { catalog } from "../catalog";
 import { lessons as lessonStore } from "../lessons";
-import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError } from "../exercises";
+import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError, type ExerciseType } from "../exercises";
 import { cookies } from "next/headers";
+import { library } from "../app-context";
+import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } from "../exercise-kinds";
+import { LabelSpots } from "./LabelSpots";
 
 const SLOTS = 4;
-type Typed = { title: string; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[] };
+type Typed = { modelAnswer?: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields };
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
   try {
@@ -37,7 +40,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const error = props.error && props.error in t ? (props.error as ExerciseError) : undefined;
   const typed = error ? await typedValues() : undefined;
   const exercise: Exercise | undefined = saved && typed
-    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
+    ? { ...saved, title: typed.title, instructions: typed.instructions, prompt: typed.prompt, points: Number(typed.points) || 1, model_answer: typed.modelAnswer ?? "", correct_feedback: typed.correctFeedback, incorrect_feedback: typed.incorrectFeedback, options: typed.options.map((text, i) => ({ text, correct: typed.correct === String(i) })) }
     : saved;
   const fresh = !saved && typed ? typed : undefined;
   const modules = await catalog(db).modules(subject.id);
@@ -47,6 +50,12 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const moduleId = saved?.module_id ?? lessonRow?.module_id ?? props.moduleId ?? modules[0]?.id ?? "";
   if (saved && !modules.some((m) => m.id === saved.module_id)) notFound();
   const locked = !!saved; // what it is tied to is chosen once, when it is made
+  const type = typed?.type ?? saved?.type ?? "multiple-choice";
+  // The type's own fields: what the Teacher typed when a save was refused, else what is saved.
+  const f: Fields = typed?.typeFields ?? formFields(saved?.settings ?? {});
+  const fv = (name: string, i = 0) => f[name]?.[i] ?? "";
+  const lib = await library();
+  const images = await Promise.all((await lib.library()).filter((v) => v.kind === "image").map(async (v) => ({ id: v.id, title: v.title, url: (await lib.link(v.id)).url })));
   const options = exercise?.options ?? fresh?.options.map((text, i) => ({ text, correct: fresh.correct === String(i) })) ?? [];
   const markedIndex = options.findIndex((o) => o.correct);
   const published = saved?.status === "published";
@@ -74,7 +83,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             <button type="submit" name="action" value="save" className="btn primary small">{t.tryAgain}</button>
           </div>
         )}
-        <div className="editor-cols">
+        <div className="editor-cols" data-type={saved?.type ?? fresh?.type ?? "multiple-choice"}>
         <div className="editor-main">
         <section className="panel form">
           <h2>{t.exerciseDetails}</h2>
@@ -98,7 +107,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
         <section className="panel form">
           <h2>{t.exerciseType}</h2>
           <label className="field">{t.exerciseTypeField}
-            <select name="type" defaultValue={saved?.type ?? "multiple-choice"}>
+            <select name="type" defaultValue={type}>
               {EXERCISE_TYPES.map((x) => (
                 <option key={x} value={x} disabled={!BUILT_TYPES.includes(x)}>{t[TYPE_LABEL_KEY[x]]}{BUILT_TYPES.includes(x) ? "" : ` (${t.typeNotBuilt})`}</option>
               ))}
@@ -110,7 +119,51 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
           <label className="field">{t.promptField}<textarea name="prompt" defaultValue={exercise?.prompt ?? fresh?.prompt} placeholder={t.promptPlaceholder} required /></label>
           <label className="field">{t.points}<input name="points" type="number" min={1} defaultValue={exercise?.points ?? fresh?.points ?? 1} /></label>
         </section>
-        <section className="panel form">
+        <section className="panel form" data-for="quick-check">
+          <h2>{t.typeSettings}: {t.typeQuickCheck}</h2>
+          <p className="muted">{t.quickHint}</p>
+          {Array.from({ length: QUESTION_SLOTS }, (_, i) => (
+            <div key={i} className="q-card">
+              <div className="two">
+                <label className="field">{t.questionN} {i + 1}<input name="qText" defaultValue={fv("qText", i)} /></label>
+                <label className="field">{t.questionFormat} {i + 1}
+                  <select name="qFormat" defaultValue={fv("qFormat", i) || "true-false"}>
+                    <option value="true-false">{t.formatTrueFalse}</option>
+                    <option value="choice">{t.formatChoice}</option>
+                  </select>
+                </label>
+              </div>
+              <fieldset className="choices"><legend className="muted">{t.trueOrFalse}</legend>
+                <label className="check"><input type="radio" name={`q${i}tf`} value="0" defaultChecked={fv(`q${i}tf`) === "0"} />{t.markRightAnswer} {i + 1}: {t.trueWord}</label>
+                <label className="check"><input type="radio" name={`q${i}tf`} value="1" defaultChecked={fv(`q${i}tf`) === "1"} />{t.markRightAnswer} {i + 1}: {t.falseWord}</label>
+              </fieldset>
+              {Array.from({ length: CHOICE_SLOTS }, (_, j) => (
+                <div key={j} className="option-row">
+                  <label className="field">{t.choiceN} {String.fromCharCode(65 + j)} ({t.questionN} {i + 1})<input name={`q${i}choice`} defaultValue={fv(`q${i}choice`, j)} /></label>
+                  <label className="check"><input type="radio" name={`q${i}correct`} value={j} defaultChecked={fv(`q${i}correct`) === String(j)} />{t.choiceRight} {i + 1}{String.fromCharCode(65 + j)}</label>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+        <section className="panel form" data-for="ordering">
+          <h2>{t.typeSettings}: {t.typeOrdering}</h2>
+          <p className="muted">{t.orderingHint}</p>
+          {Array.from({ length: STEP_SLOTS }, (_, i) => (
+            <label key={i} className="field">{t.stepN} {i + 1}<input name="step" defaultValue={fv("step", i)} /></label>
+          ))}
+        </section>
+        <section className="panel form" data-for="label-diagram">
+          <h2>{t.typeSettings}: {t.typeLabelDiagram}</h2>
+          <p className="muted">{t.labelHint}</p>
+          <LabelSpots
+            images={images}
+            vizId={fv("vizId")}
+            labels={(f.labelText ?? []).map((text, i) => ({ text, x: fv("labelX", i), y: fv("labelY", i) }))}
+            text={{ vizField: t.vizField, labelN: t.labelN, addLabel: t.addLabel, markSpotFor: t.markSpotFor, spotMarkedFor: t.spotMarkedFor, spotNotMarked: t.spotNotMarked, markingLabel: t.markingLabel, removeLabel: t.removeLabel, noImages: t.noImages }}
+          />
+        </section>
+        <section className="panel form" data-for="multiple-choice">
           <h2>{t.typeSettings}</h2>
           <p className="muted">{t.optionsHint}</p>
           {Array.from({ length: Math.max(SLOTS, options.length) }, (_, i) => (
@@ -119,6 +172,11 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               <label className="check"><input type="radio" name="correct" value={i} defaultChecked={i === markedIndex} />{t.markCorrect} {String.fromCharCode(65 + i)}</label>
             </div>
           ))}
+        </section>
+        <section className="panel form" data-for="short-answer">
+          <h2>{t.modelAnswer}</h2>
+          <label className="field">{t.modelAnswer}<textarea name="modelAnswer" defaultValue={exercise?.model_answer ?? fresh?.modelAnswer} placeholder={t.modelAnswerPlaceholder} /></label>
+          <p className="muted">{t.modelAnswerHint}</p>
         </section>
         </div>
         <div className="editor-side">

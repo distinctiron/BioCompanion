@@ -50,4 +50,20 @@ export async function seed(db: Database): Promise<void> {
   await x.create({ moduleId: hiddenModule.id }, mc("Secret draft exercise", "Which one is hidden?", ["This one", "That one"], 0));
   // The one Class, so InviteStudents has a Join code and an Invite link to show.
   await classes(db).create({ name: "Biology 2.g", level: "2.g" });
+  // A short-answer Module Exercise, and the seeded Student's Attempt at it marked by the AI ("partly"),
+  // so the Exercise page has an AI-marked result to show. Last, so the ids above keep their places.
+  const sa = exerciseInput({
+    title: "Explain diffusion",
+    type: "short-answer",
+    prompt: "In one or two sentences, what is diffusion?",
+    instructions: "Answer in your own words.",
+    modelAnswer: "The net movement of particles from where they are crowded to where they are sparse, down a concentration gradient.",
+    correctFeedback: "Well put.",
+    incorrectFeedback: "Look again at the lesson on diffusion.",
+  });
+  if (!sa.ok) throw new Error(sa.error);
+  const explain = (await x.create({ moduleId: cellModules[1].id }, sa.value))!;
+  await x.publish(explain.id);
+  const ana = (await peopleStore.seeded("Student"))!;
+  await exercises(db, async () => ({ status: "marked", mark: 50 })).submit(ana.id, explain.id, { answer: "Particles move from one side to the other side." });
 }

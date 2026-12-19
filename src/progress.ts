@@ -2,7 +2,7 @@ import type { Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
 import { exercises, type ExerciseType } from "./exercises";
 
-export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null; at: string | null };
+export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null; awaiting: boolean; aiMarked: boolean; at: string | null };
 /** started: opened, or one of its Exercises Done; shown "In progress" while not Done. */
 export type LessonProgress = { id: string; title: string; done: boolean; started: boolean; exercises: ExerciseProgress[] };
 /** A Module is started when one of its Lessons is started or one of its Exercises is Done. */
@@ -23,7 +23,7 @@ export async function studentProgress(db: Database, personId: string): Promise<S
      WHERE l.status = 'published' ORDER BY l.position`,
     [personId],
   );
-  const exProgress = (e: (typeof visible)[number]): ExerciseProgress => ({ id: e.id, title: e.title, type: e.type, done: scores.has(e.id), score: scores.get(e.id)?.score ?? null, at: scores.get(e.id)?.at ?? null });
+  const exProgress = (e: (typeof visible)[number]): ExerciseProgress => ({ id: e.id, title: e.title, type: e.type, done: scores.has(e.id), score: scores.get(e.id)?.score ?? null, awaiting: scores.get(e.id)?.awaiting ?? false, aiMarked: scores.get(e.id)?.aiMarked ?? false, at: scores.get(e.id)?.at ?? null });
   const out: SubjectProgress[] = [];
   for (const subject of subjects) {
     const modules: ModuleProgress[] = [];
