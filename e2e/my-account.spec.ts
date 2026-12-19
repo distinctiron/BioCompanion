@@ -36,6 +36,26 @@ async function newStudent(browser: Browser, email: string, password: string): Pr
   return student;
 }
 
+/** A Subject the new Student answers in, with one Short answer exercise of its own, so its Flag is easy to find. */
+async function shortAnswerExercise(browser: Browser, subject: string, exercise: string) {
+  const teacher = await as(browser, "Teacher", "/teacher/catalog");
+  await teacher.getByLabel("Subject title").fill(subject);
+  await teacher.getByRole("button", { name: "Create subject" }).click();
+  await teacher.getByLabel("Module name").fill("Cells");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await teacher.getByRole("button", { name: "Publish", exact: true }).click();
+  await teacher.getByRole("region", { name: "Module 1: Cells" }).getByRole("link", { name: "Add exercise" }).click();
+  await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: "Short answer" });
+  await teacher.getByLabel("Exercise title").fill(exercise);
+  await teacher.getByLabel("Prompt").fill("What does a mitochondrion do?");
+  await teacher.getByRole("button", { name: "Publish exercise" }).click();
+  await teacher.getByLabel("Model answer", { exact: true }).fill("It releases energy by respiration");
+  await teacher.getByLabel("Correct feedback", { exact: true }).fill("Well done");
+  await teacher.getByLabel("Incorrect feedback").fill("Look again");
+  await teacher.getByRole("button", { name: "Publish exercise" }).click();
+  return teacher;
+}
+
 test("Manage my account, as Student: open it from the side menu, change the language, download my data", async ({ browser }) => {
   const student = await as(browser, "Student", "/catalog");
 
@@ -85,7 +105,32 @@ test("Manage my account, as Student: open it from the side menu, change the lang
 
 test("Manage my account, as Student: correct my name, change my password, and delete my account after confirming", async ({ browser }) => {
   const email = `maya${Date.now()}@school.example`;
+  const exercise = `Mitochondria ${Date.now()}`;
+  const teacher = await shortAnswerExercise(browser, `Organelles ${Date.now()}`, exercise);
   const student = await newStudent(browser, email, "photosynthesis-42");
+
+  // the new Student leaves something behind: an Attempt, flagged for the Teacher, and a Conversation
+  await student.goto("/catalog");
+  await student.getByRole("link", { name: /Open subject: Organelles/ }).click();
+  const mod = student.locator("details", { hasText: "Cells" });
+  await mod.locator("summary").click();
+  await mod.getByRole("link", { name: exercise }).click();
+  await student.getByLabel("Your answer").fill("It stores water");
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await student.getByLabel("Note for the teacher (optional)").fill("I think this is close");
+  await student.getByRole("button", { name: "Flag this mark as wrong" }).click();
+  await expect(student.getByRole("region", { name: "Your result" })).toContainText("Waiting for the teacher's review");
+  await student.getByRole("button", { name: "Assistant", exact: true }).click();
+  const assistant = student.getByRole("dialog", { name: "Assistant" });
+  await assistant.getByLabel("Message").fill("What do mitochondria do?");
+  await assistant.getByRole("button", { name: "Send" }).click();
+  await expect(assistant.getByRole("listitem").nth(1)).toContainText("stand-in answer");
+  await assistant.getByRole("button", { name: "Close" }).last().click();
+  await student.goto("/questions");
+  await expect(student.locator("main")).toContainText("What do mitochondria do?");
+  await teacher.goto("/teacher/flagged");
+  await expect(teacher.getByRole("link", { name: exercise })).toBeVisible();
+
   await menu(student).getByRole("link", { name: "My account" }).click();
   const profile = student.getByRole("region", { name: "Profile" });
 
@@ -132,6 +177,25 @@ test("Manage my account, as Student: correct my name, change my password, and de
   await student.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(student.locator("main").getByRole("alert")).toBeVisible();
   await expect(student).toHaveURL(/\/login/);
+
+  // the scheduled job removes the Attempts the account left: its Flag is no longer before the Teacher
+  expect((await teacher.request.get("/api/jobs/account-retention")).status()).toBe(200);
+  await teacher.goto("/teacher/flagged");
+  await expect(teacher.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(teacher.getByRole("link", { name: exercise })).toHaveCount(0);
+
+  // joining again with the same school email starts afresh: no past Conversations, no Attempts
+  const again = await newStudent(browser, email, "photosynthesis-42");
+  await again.goto("/questions");
+  await expect(again.locator("main")).not.toContainText("What do mitochondria do?");
+  await again.goto("/progress");
+  await expect(again.locator("main")).toContainText("No attempts yet.");
+  await expect(again.locator("main")).toContainText(`Exercise: ${exercise}Not attempted`);
+  await again.goto("/account");
+  const [download] = await Promise.all([again.waitForEvent("download"), again.getByRole("link", { name: "Download my data" }).click()]);
+  const file = JSON.parse(await readFile((await download.path())!, "utf8"));
+  expect(file.attempts).toEqual([]);
+  expect(file.conversations).toEqual([]);
 });
 
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {

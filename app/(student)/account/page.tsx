@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
+import { formatDate } from "@/i18n/format";
 import { accountStore } from "@/app-context";
 import { AccountLanguage } from "@/ui/AccountLanguage";
 import type { Labels } from "@/i18n/labels";
@@ -20,7 +21,7 @@ export default async function MyAccountPage({ searchParams }: { searchParams: Pr
   const { t, lang } = await labels(me);
   const q = await searchParams;
   const profile = (await (await accountStore()).profile(me.id))!;
-  const joined = new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(profile.joinedAt);
+  const joined = formatDate(profile.joinedAt, lang);
   const error = q.error && q.error in ERRORS ? t[ERRORS[q.error as keyof typeof ERRORS]] : undefined;
   const saved = q.saved === "name" ? t.nameSaved : q.saved === "password" ? t.passwordChanged : undefined;
   const initials = profile.name.split(" ").map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();

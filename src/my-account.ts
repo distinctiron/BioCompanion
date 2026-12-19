@@ -3,6 +3,7 @@ import type { Mailer } from "./services";
 import type { Lang } from "./i18n/labels";
 import { LABELS } from "./i18n/labels";
 import { MIN_PASSWORD_LENGTH } from "./join-code";
+import { classes } from "./class";
 import { hashPassword, passwordMatches } from "./student-accounts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +43,7 @@ export function myAccount(db: Database, mailer: Mailer, now: () => Date = () => 
         [id],
       )
     )[0];
-  const className = async () => (await db.query<{ name: string }>("SELECT name FROM class LIMIT 1"))[0]?.name ?? null;
+  const className = async () => (await classes(db).get())?.name ?? null;
 
   /** Removes the Attempts (with their Flags) and Lesson opens of accounts that no longer exist. */
   const purgeLeftovers = async () => {
