@@ -37,7 +37,6 @@ test("Flag an AI-marked short answer (Student)", async ({ browser }) => {
   // 2. Flag the mark as wrong, with a note
   await student.getByLabel("Note for the teacher (optional)").fill("I meant osmosis");
   await student.getByRole("button", { name: "Flag this mark as wrong" }).click();
-  // 4. The Teacher's decision on the flagged mark is covered in flagged-answers.spec.ts
   // 3. Waiting for the teacher's review; it cannot be flagged twice
   await expect(result).toContainText("Waiting for the teacher's review");
   await expect(student.getByRole("button", { name: "Flag this mark as wrong" })).toHaveCount(0);
@@ -55,8 +54,25 @@ test("Flag an AI-marked short answer (Student)", async ({ browser }) => {
   await expect(student.getByRole("button", { name: "Flag this mark as wrong" })).toBeVisible();
   await student.goto("/progress");
   await expect(student.getByRole("region", { name: "Flagged short answers" })).not.toContainText("Root uptake");
-  // A right answer matching the Model answer exactly is not AI-marked and cannot be flagged
   await student.goBack();
+  await student.getByLabel("Note for the teacher (optional)").fill("Roots soak it up");
+  await student.getByRole("button", { name: "Flag this mark as wrong" }).click();
+  await expect(result).toContainText("Waiting for the teacher's review");
+
+  // 4. See the teacher's decision on the flagged mark: the Teacher keeps it, with a comment
+  await teacher.goto("/teacher/flagged");
+  await teacher.getByRole("link", { name: "Root uptake" }).click();
+  const card = teacher.getByRole("region", { name: "Root uptake" });
+  await expect(card).toContainText("Still nothing");
+  await card.getByLabel("Comment to the student (anonymous)").fill("Say how: osmosis through root hairs");
+  await card.getByRole("button", { name: "Keep AI mark" }).click();
+  await expect(teacher.getByRole("link", { name: "Root uptake" })).toHaveCount(0);
+  await student.reload();
+  await expect(result).toContainText("Mark kept");
+  await expect(result).toContainText("Say how: osmosis through root hairs");
+  await expect(result).not.toContainText("Waiting for the teacher's review");
+  await expect(student.getByRole("button", { name: "Flag this mark as wrong" })).toHaveCount(0);
+  // A right answer matching the Model answer exactly is not AI-marked and cannot be flagged
   await student.getByLabel("Your answer").fill("osmosis through root hairs");
   await student.getByRole("button", { name: "Try again" }).click();
   await expect(student.getByRole("button", { name: "Flag this mark as wrong" })).toHaveCount(0);

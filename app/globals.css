@@ -386,7 +386,7 @@ form:not(:has(select[name="type"] option[value="short-answer"]:checked)) [data-f
 
 /* FlaggedAnswers: the count beside the menu item, and the list beside the open card */
 .nav-item .nav-count { float: right; }
-.two-up.flagged { grid-template-columns: 1fr 2fr; }
+@media (min-width: 721px) { .two-up.flagged { grid-template-columns: 1fr 2fr; } }
 .rows .row-item.current { border-color: var(--brand); background: var(--tint-brand); }
 .flag-card dl { margin: 0 0 1rem; display: grid; gap: 0.6rem; }
 .flag-card dt { font-weight: 600; }

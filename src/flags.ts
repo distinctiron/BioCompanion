@@ -63,19 +63,22 @@ export function flags(db: Database) {
       if (!ID.test(flagId)) return "not-found";
       if (d.mark !== undefined && ![0, 50, 100].includes(d.mark)) return "invalid";
       const comment = d.comment.trim().slice(0, 1000);
-      const f = (await db.query<{ status: FlagStatus; attempt_id: string; score: number }>("SELECT f.status, f.attempt_id, a.score FROM flags f JOIN attempts a ON a.id = f.attempt_id WHERE f.id = $1", [flagId]))[0];
-      if (!f) return "not-found";
-      const changed = d.mark !== undefined && d.mark !== f.score;
-      const won = await db.query("UPDATE flags SET status = $2, comment = $3, decided_at = now() WHERE id = $1 AND status = 'waiting' RETURNING id", [flagId, changed ? "changed" : "kept", comment]);
-      if (!won.length) return "already-decided";
-      if (changed) {
-        const mark = d.mark as number;
-        await db.query(
-          "UPDATE attempts SET score = $2, results = (SELECT coalesce(jsonb_agg(p || jsonb_build_object('correct', $2 = 100, 'mark', CASE WHEN $2 = 100 THEN 'right' WHEN $2 = 50 THEN 'partly' ELSE 'wrong' END)), '[]'::jsonb) FROM jsonb_array_elements(results) p) WHERE id = $1",
-          [f.attempt_id, mark],
-        );
-      }
-      return "decided";
+      // One statement, so the decision and the new Score are written together or not at all.
+      const won = await db.query<{ status: FlagStatus }>(
+        `WITH won AS (
+           UPDATE flags f SET status = CASE WHEN $2::int IS NOT NULL AND $2::int <> a.score THEN 'changed' ELSE 'kept' END, comment = $3, decided_at = now()
+           FROM attempts a WHERE f.id = $1 AND f.status = 'waiting' AND a.id = f.attempt_id
+           RETURNING f.attempt_id, f.status
+         ), rescored AS (
+           UPDATE attempts SET score = $2::int, results = (SELECT coalesce(jsonb_agg(p || jsonb_build_object('correct', $2::int = 100, 'mark', CASE WHEN $2::int = 100 THEN 'right' WHEN $2::int = 50 THEN 'partly' ELSE 'wrong' END)), '[]'::jsonb) FROM jsonb_array_elements(results) p)
+           WHERE id IN (SELECT attempt_id FROM won WHERE status = 'changed')
+           RETURNING id
+         )
+         SELECT won.status FROM won`,
+        [flagId, d.mark ?? null, comment],
+      );
+      if (won.length) return "decided";
+      return (await db.query("SELECT 1 FROM flags WHERE id = $1", [flagId])).length ? "already-decided" : "not-found";
     },
   };
 }
