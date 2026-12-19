@@ -5,6 +5,7 @@ import { exercises, type ExerciseType } from "./exercises";
 export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null; at: string | null };
 /** started: opened, or one of its Exercises Done; shown "In progress" while not Done. */
 export type LessonProgress = { id: string; title: string; done: boolean; started: boolean; exercises: ExerciseProgress[] };
+/** A Module is started when one of its Lessons is started or one of its Exercises is Done. */
 export type ModuleProgress = Module & { done: boolean; started: boolean; lessons: LessonProgress[]; exercises: ExerciseProgress[] };
 export type SubjectProgress = { subject: Subject; modules: ModuleProgress[]; done: boolean; percent: number };
 
@@ -36,7 +37,7 @@ export async function studentProgress(db: Database, personId: string): Promise<S
         });
       const own = visible.filter((e) => e.module_id === m.id && !e.lesson_id).map(exProgress);
       const items = [...ls, ...own, ...ls.flatMap((l) => l.exercises)];
-      modules.push({ ...m, lessons: ls, exercises: own, done: items.length > 0 && ls.every((l) => l.done) && own.every((e) => e.done), started: items.some((i) => i.done) });
+      modules.push({ ...m, lessons: ls, exercises: own, done: items.length > 0 && ls.every((l) => l.done) && own.every((e) => e.done), started: ls.some((l) => l.started) || items.some((i) => i.done) });
     }
     const items = modules.flatMap((m) => [...m.lessons, ...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]);
     out.push({ subject, modules, done: modules.length > 0 && modules.every((m) => m.done), percent: items.length ? Math.round((100 * items.filter((i) => i.done).length) / items.length) : 0 });

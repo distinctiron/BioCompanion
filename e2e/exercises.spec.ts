@@ -132,6 +132,12 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await student.getByRole("link", { name: /Organelles/ }).click();
   await expect(student.getByRole("heading", { name: "Organelles", level: 1 })).toBeVisible();
   await expect(student.getByText("In progress", { exact: true }).first()).toBeVisible();
+  // an opened Lesson whose Exercise is not done yet: its Module is In progress too
+  await student.getByRole("link", { name: "Cell Biology" }).first().click();
+  const cellStructure = student.locator("details", { hasText: "Cell structure" });
+  await expect(cellStructure.locator("summary")).toContainText("In progress");
+  await cellStructure.locator("summary").click();
+  await cellStructure.getByRole("link", { name: /Organelles/ }).click();
   await student.getByRole("link", { name: "Start exercise" }).click();
   await student.getByRole("radio", { name: "The nucleus" }).check();
   await student.getByRole("button", { name: "Check answer" }).click();

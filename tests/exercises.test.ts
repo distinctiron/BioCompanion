@@ -126,4 +126,16 @@ describe("Done", () => {
     await x.submit(STUDENT, second.id, { choice: "0" });
     expect((await ls())[1]).toMatchObject({ started: true, done: true });
   });
+
+  it("a Module is started (In progress) once one of its Lessons is opened, even with nothing Done", async () => {
+    const { db, s, m, l, x } = await setup();
+    const input = (mc("Q") as never as { value: never }).value;
+    const lesson = (await l.add(m.id, { title: "Opened", body: "" }))!;
+    await x.create({ moduleId: m.id, lessonId: lesson.id }, input);
+    await l.publish(lesson.id);
+    const mod = async () => (await studentProgress(db, STUDENT)).find((p) => p.subject.id === s.id)!.modules[0];
+    expect(await mod()).toMatchObject({ started: false, done: false });
+    await l.openForStudent(STUDENT, s.id, lesson.id);
+    expect(await mod()).toMatchObject({ started: true, done: false, lessons: [{ started: true, done: false }] });
+  });
 });
