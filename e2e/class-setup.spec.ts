@@ -3,13 +3,19 @@ import { test, expect } from "@playwright/test";
 test("Set up the class and invite students, as Teacher", async ({ page }) => {
   await page.goto("/__check/sign-in?role=Teacher&next=/teacher/class");
 
-  // 1. Create the class (ClassSetup)
-  await expect(page.getByRole("heading", { name: "Create your class" })).toBeVisible();
+  // 1. Create the class (ClassSetup). Check mode starts with the one Class seeded, so
+  // InviteStudents has a code to show: here the Teacher sets its details.
+  await expect(page.getByRole("heading", { name: "Class setup" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Class details" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Joining" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cancel" })).toBeVisible();
   await page.getByLabel("Class name").fill("Biology 2.g");
   await page.getByLabel("Level").fill("2.g");
-  await page.getByRole("button", { name: "Create class" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved");
 
   // 2. Share the join code or invite links (InviteStudents)
+  await page.getByRole("link", { name: "Invite students" }).first().click();
   await expect(page).toHaveURL(/\/teacher\/class\/invite$/);
   await expect(page.getByRole("heading", { name: "Invite students" })).toBeVisible();
   await expect(page.getByText("Biology 2.g").first()).toBeVisible();

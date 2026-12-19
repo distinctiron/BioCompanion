@@ -1,5 +1,6 @@
 import type { Database } from "../db/database";
 import { people } from "../people";
+import { classes } from "../class";
 
 /**
  * The data check mode starts with: one person for each role (the first of each role is
@@ -11,4 +12,6 @@ export async function seed(db: Database): Promise<void> {
   await peopleStore.findOrCreate({ email: "teacher@biology.example", name: "Mette Lund", role: "Teacher", seeded: true });
   await peopleStore.findOrCreate({ email: "ana@biology.example", name: "Ana Jensen", role: "Student", seeded: true });
   await peopleStore.findOrCreate({ email: "oliver@biology.example", name: "Oliver Nielsen", role: "Student", seeded: true });
+  // The one Class, so InviteStudents has a Join code and an Invite link to show.
+  await classes(db).create({ name: "Biology 2.g", level: "2.g" });
 }

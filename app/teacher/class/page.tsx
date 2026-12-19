@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { app } from "@/app-context";
@@ -34,6 +35,7 @@ export default async function ClassSetupPage({ searchParams }: { searchParams: P
         </section>
         {!klass && <div className="alert info">{t.codeGenerated}</div>}
         <div className="row right">
+          <Link className="btn ghost" href="/teacher/catalog">{t.cancel}</Link>
           <button className="btn primary" type="submit">{klass ? t.save : t.createClass}</button>
         </div>
       </form>
