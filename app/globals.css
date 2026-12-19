@@ -355,3 +355,11 @@ form > .page-head { margin-bottom: 0.5rem; }
 .stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1000px) { .stats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .stats.four { grid-template-columns: 1fr; } }
+
+/* Review fixes: class progress stat row, appbar search, nav icons */
+.stats { display: grid; gap: 1rem; }
+.stats.four .tile { grid-template-rows: auto auto; padding: 0.9rem 1.1rem; gap: 0.3rem; }
+.appbar-search input { width: 260px; max-width: 30vw; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.7rem; }
+@media (max-width: 720px) { .appbar-search { display: none; } }
+.nav-item { display: flex; align-items: center; gap: 0.6rem; }
+.nav-icon { flex: none; }

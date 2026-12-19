@@ -164,8 +164,13 @@ test("threat: students reach nothing of the class's, the teacher's or another's"
     expect((await student.request.get(`/catalog/${cellId}/lessons/${draftLesson}${suffix}`)).status()).toBe(404);
   }
   // a Media file opens only through a link made on a page the person could open: a bare request gets 404
-  expect((await student.request.get(`/media/${secretLesson}`)).status()).toBe(404);
-  expect((await student.request.get(`/media/${secretLesson}?t=forged`)).status()).toBe(404);
+  // (a real Media id, taken from the Teacher's Media page, so a 404 means the file is protected, not that the id is unknown)
+  const mediaIds = [...(await html("/teacher/media")).matchAll(/id="viz-([0-9a-f-]{36})"/g)].map((m) => m[1]);
+  expect(mediaIds.length).toBeGreaterThan(0);
+  for (const id of mediaIds) {
+    expect((await student.request.get(`/media/${id}`)).status()).toBe(404);
+    expect((await student.request.get(`/media/${id}?t=forged`)).status()).toBe(404);
+  }
 
   // Not built yet by the tickets this test comes before: a Student's request for another Student's conversation
   // (the assistant, tickets 21 and 22) and a request to remove a Student from the Class (the roster has no

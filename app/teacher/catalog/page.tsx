@@ -6,10 +6,12 @@ import { app } from "@/app-context";
 import { catalog } from "@/catalog";
 
 /** CatalogEditor: the Teacher's start page. Lists every Subject, Drafts too, and makes new ones. */
-export default async function CatalogEditorPage() {
+export default async function CatalogEditorPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await requireRole("Teacher");
   const { t } = await labels(me);
-  const subjects = await catalog((await app()).db).all();
+  const q = ((await searchParams).q ?? "").trim().toLowerCase();
+  const everything = await catalog((await app()).db).all();
+  const subjects = q ? everything.filter((s) => s.title.toLowerCase().includes(q)) : everything;
   return (
     <Shell person={me} active="/teacher/catalog">
       <div className="page-head">
