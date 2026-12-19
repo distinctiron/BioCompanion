@@ -6,25 +6,20 @@ import { labels } from "@/i18n/server";
 import { VisualizationView } from "@/ui/VisualizationView";
 import { textBlocks } from "@/lessons";
 import { lessonView } from "@/ui/preview-view";
-import { Crumbs, PreviewBanner, StatusBadge, activeNav } from "@/ui/preview";
+import { Crumbs, PageHead } from "@/ui/page-frame";
 
-/** Lesson: a Published Lesson read as an article. A Draft Lesson is "not found". Opening it counts it as opened. */
+/** Lesson: a Published Lesson read as an article, or the Teacher's Preview of one (a Draft too). A Draft Lesson is "not found" to a Student. A Student opening it counts it as opened. */
 export default async function LessonPage({ params, searchParams }: { params: Promise<{ id: string; lessonId: string }>; searchParams: Promise<{ preview?: string }> }) {
   const { me, preview } = await studentOrPreview((await searchParams).preview);
   const { t } = await labels(me);
   const { id, lessonId } = await params;
-  const opened = await lessonView(me.id, preview, id, lessonId);
+  const opened = await lessonView(me.id, preview, id, lessonId, t);
   if (!opened) notFound();
-  const { subject, lesson, progress, exercises, embedded } = opened;
+  const { lesson, exercises, embedded } = opened;
   return (
-    <Shell person={me} active={activeNav(preview)}>
-      <Crumbs preview={preview} subject={{ id, title: subject.title }} t={t} trail={<span className="muted"> / {lesson.title}</span>} />
-      <PreviewBanner preview={preview} t={t} />
-      <div className="page-head">
-        <h1>{lesson.title}</h1>
-        <span className="spacer" />
-        <StatusBadge preview={preview} done={!!progress?.done} pending={t.inProgress} t={t} />
-      </div>
+    <Shell person={me} active={opened.nav}>
+      <Crumbs crumbs={opened.crumbs} label={t.breadcrumb}><span className="muted"> / {lesson.title}</span></Crumbs>
+      <PageHead frame={opened} title={lesson.title} />
       <article className="panel lesson-content" aria-label={t.lessonText}>
         {textBlocks(lesson.body).map((b, i) => (
           <div key={i}>
@@ -41,7 +36,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
               <li key={e.id} className="row-item">
                 <span>{t.exercise}: {e.title}</span>
                 <span className="spacer" />
-                {e.status && <span className={`badge ${e.status.done ? "ok" : "warn"}`}>{e.status.done ? `${t.done} · ${e.status.score}%` : t.notStarted}</span>}
+                {e.status && <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.status}</span>}
                 <Link href={e.href} className="btn primary">{t.startExercise}</Link>
               </li>
             ))}

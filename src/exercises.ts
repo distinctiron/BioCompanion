@@ -77,20 +77,10 @@ const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, point
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
-/** Scores a chosen option against the Answer key; "no-answer" when nothing valid was chosen. Saves nothing. */
-function score(e: Content, answer: { choice?: string; reasoning?: string }): AttemptResult | "no-answer" {
-  const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-  if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-  const correct = e.options[chosen].correct;
-  return {
-    score: correct ? 100 : 0,
-    parts: [{ label: e.prompt, correct }],
-    feedback: correct ? e.correct_feedback : e.incorrect_feedback,
-    reasoning: str(answer.reasoning),
-    aiMarked: false,
-    awaiting: false,
-  };
-}
+/** An answer as the browser sends it: the chosen option, a short answer's text, or the other types' fields; and the reasoning. */
+export type Answer = { choice?: string; answer?: string; reasoning?: string; fields?: Record<string, string> };
+/** What an Attempt keeps of the answer. */
+type Given = { choice: number } | { text: string } | Record<string, string>;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
@@ -140,28 +130,62 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), item, subjectId, action]);
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
   /** One row of the attempts table, as written. */
-  type AttemptRow = { personId: string; exerciseId: string; answers: { choice: number } | { text: string } | Record<string, string>; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
+  type AttemptRow = { personId: string; exerciseId: string; answers: Given; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
   const storeAttempt = (r: AttemptRow) =>
     db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
       newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
     ]);
-  /** A short answer: equal to the Model answer it is right without the AI; else the AI marks it, or it is saved Awaiting marking. */
-  const submitShortAnswer = async (e: PublishedExercise, personId: string, raw: string, reasoning: string): Promise<AttemptResult | "no-answer" | "blocked"> => {
-    const text = raw.trim();
-    if (!text) return "no-answer";
-    const exact = normal(text) === normal(e.model_answer);
-    const marking = exact ? ({ status: "marked", mark: 100 } as const) : mark ? await mark(e.prompt, e.model_answer, text) : ({ status: "unavailable" } as const);
-    if (marking.status === "blocked") return "blocked";
-    const base = { personId, exerciseId: e.id, answers: { text }, reasoning };
-    if (marking.status === "unavailable") {
-      const parts = [{ label: e.prompt, correct: false }];
-      await storeAttempt({ ...base, score: 0, parts, awaiting: true, aiMarked: false });
-      return { score: null, parts, feedback: "", reasoning, aiMarked: false, awaiting: true, answer: text };
+  /**
+   * Scores an answer against an Exercise's Answer key (the published copy for a Student, the working
+   * copy in Preview) and saves nothing: the one marking code both use. Multiple choice from the chosen
+   * option; Knowledge check, Ordering and Label the diagram part by part; a short answer equal to the
+   * Model answer is right without the AI, any other is marked by the AI (Guard first), or is Awaiting
+   * marking when the AI cannot be reached. Also gives what to keep of the answer, for an Attempt.
+   */
+  const scoreAnswer = async (e: Tied & Content, answer: Answer): Promise<{ result: AttemptResult; given: Given } | "no-answer" | "blocked"> => {
+    const reasoning = str(answer.reasoning);
+    if (e.type === "short-answer") {
+      const text = (answer.answer ?? "").trim();
+      if (!text) return "no-answer";
+      const exact = normal(text) === normal(e.model_answer);
+      const marking = exact ? ({ status: "marked", mark: 100 } as const) : mark ? await mark(e.prompt, e.model_answer, text) : ({ status: "unavailable" } as const);
+      if (marking.status === "blocked") return "blocked";
+      if (marking.status === "unavailable") return { given: { text }, result: { score: null, parts: [{ label: e.prompt, correct: false }], feedback: "", reasoning, aiMarked: false, awaiting: true, answer: text } };
+      const score = marking.mark;
+      return { given: { text }, result: { score, parts: [partOf(e.prompt, score)], feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: !exact, awaiting: false, answer: text } };
     }
-    const aiMarked = !exact;
-    const parts = [partOf(e.prompt, marking.mark)];
-    await storeAttempt({ ...base, score: marking.mark, parts, awaiting: false, aiMarked });
-    return { score: marking.mark, parts, feedback: marking.mark === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked, awaiting: false, answer: text };
+    let parts: Part[];
+    let given: Given;
+    if (e.type === "multiple-choice") {
+      const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
+      if (chosen < 0 || chosen >= e.options.length) return "no-answer";
+      parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
+      given = { choice: chosen };
+    } else {
+      const fields = answer.fields ?? {};
+      const scored = scoreParts(e.id, e.type, e.settings ?? {}, fields);
+      if (scored === "no-answer") return "no-answer";
+      parts = scored;
+      given = fields;
+    }
+    // Each part is worth the same: the score is the share of parts right.
+    const score = Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+    return { given, result: { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false } };
+  };
+  /** What a Student is given of an Exercise: no Answer key. `lessonTitle` is the Lesson's column to show: its published title, or its working one in Preview. */
+  const studentExercise = async (e: Tied & Content, lessonTitle: "published_title" | "title"): Promise<StudentExercise> => {
+    const ctx = (
+      await db.query<{ subject_id: string; subject: string; module: string; lesson: string | null }>(
+        `SELECT s.id AS subject_id, s.title AS subject, m.name AS module, l.${lessonTitle} AS lesson FROM modules m JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = $2 WHERE m.id = $1`,
+        [e.module_id, e.lesson_id],
+      )
+    )[0];
+    return {
+      exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text), ...studentSettings(e.id, e.type, e.settings ?? {}) },
+      subject: { id: ctx.subject_id, title: ctx.subject },
+      module: { id: e.module_id, name: ctx.module },
+      lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
+    };
   };
   const api = {
     isId: (id: string) => ID.test(id),
@@ -264,19 +288,7 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     /** One Exercise as a Student gets it; undefined unless it is Published. Option texts only: no marks. */
     async forStudent(id: string): Promise<StudentExercise | undefined> {
       const e = await api.openable(id);
-      if (!e) return undefined;
-      const ctx = (
-        await db.query<{ subject_id: string; subject: string; module: string; lesson: string | null }>(
-          `SELECT s.id AS subject_id, s.title AS subject, m.name AS module, l.published_title AS lesson FROM modules m JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = $2 WHERE m.id = $1`,
-          [e.module_id, e.lesson_id],
-        )
-      )[0];
-      return {
-        exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text), ...studentSettings(e.id, e.type, e.settings ?? {}) },
-        subject: { id: ctx.subject_id, title: ctx.subject },
-        module: { id: e.module_id, name: ctx.module },
-        lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
-      };
+      return e && studentExercise(e, "published_title");
     },
     /**
      * A Student's Attempt, scored here against the Answer key (any score or other field the browser
@@ -286,29 +298,14 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
      * when the AI cannot be reached. "no-answer" when nothing valid was given, "blocked" when the
      * Guard refused a short answer (nothing is stored), undefined when the Student cannot open the Exercise.
      */
-    async submit(personId: string, id: string, answer: { choice?: string; answer?: string; reasoning?: string; fields?: Record<string, string> }): Promise<AttemptResult | "no-answer" | "blocked" | undefined> {
+    async submit(personId: string, id: string, answer: Answer): Promise<AttemptResult | "no-answer" | "blocked" | undefined> {
       const e = await api.openable(id);
       if (!e) return undefined;
-      const reasoning = str(answer.reasoning);
-      if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
-      let parts: Part[];
-      let given: AttemptRow["answers"];
-      if (e.type === "multiple-choice") {
-        const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-        if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-        parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
-        given = { choice: chosen };
-      } else {
-        const fields = answer.fields ?? {};
-        const scored = scoreParts(e.id, e.type, e.settings ?? {}, fields);
-        if (scored === "no-answer") return "no-answer";
-        parts = scored;
-        given = fields;
-      }
-      // Each part is worth the same: the score is the share of parts right.
-      const score = Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
-      await storeAttempt({ personId, exerciseId: id, answers: given, score, parts, reasoning, awaiting: false, aiMarked: false });
-      return { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false };
+      const scored = await scoreAnswer(e, answer);
+      if (typeof scored === "string") return scored;
+      const { result, given } = scored;
+      await storeAttempt({ personId, exerciseId: id, answers: given, score: result.score ?? 0, parts: result.parts, reasoning: result.reasoning, awaiting: result.awaiting, aiMarked: result.aiMarked });
+      return result;
     },
     /**
      * The scheduled job: marks the Attempts that are Awaiting marking, Guard first. One the AI still
@@ -338,24 +335,11 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
      * given it, and its answer scored against the working Answer key. Nothing is saved, so no
      * Attempt exists and no figure changes. Undefined when there is no such Exercise.
      */
-    async preview(id: string, answer?: { choice?: string }): Promise<{ view: StudentExercise; result?: AttemptResult | "no-answer" } | undefined> {
+    async preview(id: string, answer?: Answer): Promise<{ view: StudentExercise; result?: AttemptResult | "no-answer" | "blocked" } | undefined> {
       const e = await api.get(id);
       if (!e) return undefined;
-      const ctx = (
-        await db.query<{ subject_id: string; subject: string; module: string; lesson: string | null }>(
-          `SELECT s.id AS subject_id, s.title AS subject, m.name AS module, l.title AS lesson FROM modules m JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = $2 WHERE m.id = $1`,
-          [e.module_id, e.lesson_id],
-        )
-      )[0];
-      return {
-        view: {
-          exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text), ...studentSettings(e.id, e.type, e.settings ?? {}) },
-          subject: { id: ctx.subject_id, title: ctx.subject },
-          module: { id: e.module_id, name: ctx.module },
-          lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
-        },
-        result: answer ? score(e, answer) : undefined,
-      };
+      const scored = answer && (await scoreAnswer(e, answer));
+      return { view: await studentExercise(e, "title"), result: typeof scored === "object" ? scored.result : scored };
     },
     /** The Student's latest Attempt at an Exercise, the one that counts. */
     async latest(personId: string, id: string): Promise<AttemptResult | undefined> {

@@ -235,3 +235,26 @@ describe("knowledge check, ordering and label the diagram", () => {
     expect((await x.latest(STUDENT, l.id))!.score).toBe(100);
   });
 });
+
+describe("Preview", () => {
+  const typed = (type: string, fields: Record<string, string[]>) => exerciseInput({ title: "T", type, prompt: "P", points: "1", fields });
+  const ok = (r: ReturnType<typeof exerciseInput>) => (r as { ok: true; value: never }).value;
+
+  it("scores every built type of a Draft Exercise as a Student's Attempt would be scored, and saves no Attempt", async () => {
+    const { db, m, x } = await setup();
+    const q = (await x.create({ moduleId: m.id }, ok(typed("quick-check", { qText: ["Mitochondria make ATP.", "", "", "", ""], qFormat: ["true-false", "", "", "", ""], q0tf: ["0"] }))))!;
+    const o = (await x.create({ moduleId: m.id }, ok(typed("ordering", { step: ["Alpha", "Bravo"] }))))!;
+    const l = (await x.create({ moduleId: m.id }, ok(typed("label-diagram", { vizId: ["00000000-0000-4000-8000-000000000001"], labelText: ["Nucleus"], labelX: ["0.2"], labelY: ["0.3"] }))))!;
+    const c = (await x.create({ moduleId: m.id }, (mc("Choice") as { ok: true; value: never }).value))!;
+    expect((await x.preview(q.id, { fields: { q0: "0" } }))?.result).toMatchObject({ score: 100 });
+    expect((await x.preview(q.id, { fields: { q0: "1" } }))?.result).toMatchObject({ score: 0 });
+    const steps = (await x.preview(o.id))!.view.exercise.steps!;
+    const f: Record<string, string> = {};
+    steps.forEach((s, j) => (f[`pos${j}`] = String(["Alpha", "Bravo"].indexOf(s) + 1)));
+    expect((await x.preview(o.id, { fields: f }))?.result).toMatchObject({ score: 100 });
+    expect((await x.preview(l.id, { fields: { x0: "0.2", y0: "0.3" } }))?.result).toMatchObject({ score: 100 });
+    expect((await x.preview(c.id, { choice: "1" }))?.result).toMatchObject({ score: 0 });
+    expect((await x.preview(q.id, { fields: {} }))?.result).toBe("no-answer");
+    expect(await db.query("SELECT id FROM attempts")).toHaveLength(0);
+  });
+});

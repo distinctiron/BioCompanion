@@ -19,11 +19,11 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
       {list.length > 0 && (
         <ul className="rows" aria-label={label}>
           {list.map((e) => (
-            <li key={e.id} className="row-item cols">
-              <Link className="link" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
-              <PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small />
-              <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
-              <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+            <li key={e.id} className="row-item ex-row">
+              <Link className="link ex-title" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
+              <span className="muted ex-type">{t[TYPE_LABEL_KEY[e.type]]}</span>
+              <span className={`badge ex-status ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+              <span className="ex-preview"><PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small /></span>
             </li>
           ))}
         </ul>

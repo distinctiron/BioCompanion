@@ -69,9 +69,30 @@ test("Preview content as a student (Teacher)", async ({ browser }) => {
   await teacher.getByRole("button", { name: /Try again|Check answer/ }).click();
   await expect(teacher.getByText("Score: 100%")).toBeVisible();
   await expect(teacher.getByText("Windy indeed")).toBeVisible();
-  // nothing was saved: the same page without the answer shows no result
-  await teacher.goto(teacher.url().split("&choice")[0].split("?")[0] + "?preview=1");
+  // the answer is sent, not put in the address
+  expect(teacher.url()).not.toContain("choice");
+  // nothing was saved: the same page opened again shows no result
+  await teacher.goto(teacher.url());
   await expect(teacher.getByText(/^Score: /)).toHaveCount(0);
+  // a Draft short answer is scored in Preview too, and what was typed stays out of the address
+  await teacher.getByRole("link", { name: "Back to the catalog editor" }).first().click();
+  await teacher.getByRole("group", { name: "Exercises: Fungi" }).getByRole("link", { name: "Add exercise" }).click();
+  await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: "Short answer" });
+  await teacher.getByLabel("Exercise title").fill("Spore words");
+  await teacher.getByLabel("Prompt").fill("What carries spores?");
+  await teacher.getByLabel("Model answer", { exact: true }).fill("The wind");
+  await teacher.getByLabel("Correct feedback", { exact: true }).fill("Yes, the wind");
+  await teacher.getByRole("button", { name: "Save draft" }).click();
+  await expect(teacher.getByRole("heading", { name: "Edit exercise: Spore words" })).toBeVisible();
+  await teacher.goto("/teacher/catalog");
+  await teacher.getByRole("link", { name: /Mycology A/ }).first().click();
+  await teacher.getByRole("link", { name: "Preview exercise: Spore words" }).click();
+  await expect(teacher.getByRole("heading", { name: "What carries spores?" })).toBeVisible();
+  await teacher.getByLabel("Your answer").fill("the   WIND");
+  await teacher.getByRole("button", { name: "Check answer" }).click();
+  await expect(teacher.getByText("Score: 100%")).toBeVisible();
+  await expect(teacher.getByText("Yes, the wind")).toBeVisible();
+  expect(decodeURIComponent(teacher.url())).not.toMatch(/wind/i);
   // a Published exercise previewed leaves the Student's figures unchanged
   await teacher.goto("/teacher/catalog");
   await teacher.getByRole("link", { name: /Cell Biology/ }).first().click();
