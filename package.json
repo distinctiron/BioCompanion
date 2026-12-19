@@ -11,12 +11,14 @@
     "migrate": "tsx scripts/migrate.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:real": "vitest run src/server/outside/real-services.test.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource/outfit": "^5.3.1",
     "@vercel/blob": "^3.0.0",
+    "ai": "^5.0.301",
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
