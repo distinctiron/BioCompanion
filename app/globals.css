@@ -422,3 +422,22 @@ section.question > .question-actions { justify-content: flex-end; }
 .questions { display: grid; gap: 0.75rem; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 720px; }
 .page-head h1 { overflow-wrap: anywhere; }
+
+/* QuestionQueue (Question trends) */
+.bars { margin-bottom: 0; }
+.bar-row { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr auto; align-items: center; gap: 0.75rem; }
+.bar { display: block; height: 0.75rem; background: var(--tint-brand); border-radius: 999px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+.row-item .row-text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 0.15rem; }
+.insights .row-item { align-items: flex-start; }
+.insights .insight-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.insights .row { margin: 0.75rem 0; }
+.theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+@media (max-width: 40rem) {
+  .theme-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .theme-row > form { grid-column: 1 / -1; }
+  .bar-row { grid-template-columns: 1fr auto; }
+  .bar-row .bar { grid-column: 1 / -1; }
+}
+.stats .tile { min-width: 0; }
+.stats .tile .stat, .bar-row > span, .row-item > span { overflow-wrap: anywhere; min-width: 0; }

@@ -118,8 +118,10 @@ test("One person reaching what is not theirs: a Student cannot edit, and cannot 
   await expect(teacher.getByRole("heading", { name: /Edit subject: Genetics/ })).toBeVisible();
   const teacherUrl = new URL(teacher.url());
   const subjectId = teacherUrl.pathname.split("/").pop()!;
-  await teacher.getByLabel("Lesson title").first().fill("Alleles (draft)");
-  await teacher.getByRole("button", { name: "Add lesson" }).first().click();
+  // (the Subject may already hold Lessons, so its Lesson forms come first: use the add form of its first Module)
+  const addLesson = teacher.getByRole("form", { name: /^Add lesson: / }).first();
+  await addLesson.getByLabel("Lesson title").fill("Alleles (draft)");
+  await addLesson.getByRole("button", { name: "Add lesson" }).click();
   const draftId = (await teacher.getByRole("form", { name: "Lesson: Alleles (draft)" }).getAttribute("id"))!.replace("lesson-", "");
   await teacher.goto("/teacher/media");
   await upload(teacher, "Draft only picture", "d.png", "image/png", PIXEL);

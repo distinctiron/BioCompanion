@@ -2,7 +2,7 @@ import { newId, type Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
 import { exercises } from "./exercises";
 
-export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published" };
+export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published"; drafted_by_assistant: boolean };
 /** What a Student reads: the text as last published. */
 export type PublishedLesson = { id: string; module_id: string; subject_id: string; title: string; body: string };
 /** One block of Lesson text: an optional heading and a paragraph. Always plain text, never HTML. */
@@ -30,7 +30,7 @@ export function textBlocks(body: string): TextBlock[] {
 
 /** Lessons inside Modules: the Teacher's Draft and Published copies, and what a Student has opened. */
 export function lessons(db: Database) {
-  const cols = "id, module_id, title, body, position, status";
+  const cols = "id, module_id, title, body, position, status, drafted_by_assistant";
   const api = {
     isId: (id: string) => ID.test(id),
     input(p: { title: unknown; body: unknown }) {
@@ -77,7 +77,7 @@ export function lessons(db: Database) {
     async byModule(subjectId: string): Promise<Map<string, Lesson[]>> {
       const rows = ID.test(subjectId)
         ? await db.query<Lesson>(
-            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
+            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status, l.drafted_by_assistant FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
             [subjectId],
           )
         : [];
