@@ -6,7 +6,8 @@ import { labels } from "../i18n/server";
 import type { Labels } from "../i18n/labels";
 import { AppBar } from "./AppBar";
 
-type NavItem = { key: keyof Labels; href: string };
+/** `modules`: the pages spec/app.ui sketches with "Search modules" in the app bar; the others say "Search subjects". */
+type NavItem = { key: keyof Labels; href: string; modules?: true };
 
 const STUDENT_MENU: NavItem[] = [
   { key: "catalog", href: "/catalog" },
@@ -15,9 +16,9 @@ const STUDENT_MENU: NavItem[] = [
   { key: "myAccount", href: "/account" },
 ];
 const TEACHER_MENU: NavItem[] = [
-  { key: "catalog", href: "/teacher/catalog" },
-  { key: "media", href: "/teacher/media" },
-  { key: "questionQueue", href: "/teacher/questions" },
+  { key: "catalog", href: "/teacher/catalog", modules: true },
+  { key: "media", href: "/teacher/media", modules: true },
+  { key: "questionQueue", href: "/teacher/questions", modules: true },
   { key: "classSetup", href: "/teacher/class" },
   { key: "inviteStudents", href: "/teacher/class/invite" },
   { key: "classRoster", href: "/teacher/roster" },
@@ -31,13 +32,20 @@ const TEACHER_MENU: NavItem[] = [
 /**
  * The frame of every signed-in page: the app bar, the left panel with the role's menu and,
  * on Student pages, the Assistant pinned to the bottom of the viewport, apart from the menu items.
+ * The app bar's search asks the role's catalog page (Catalog, CatalogEditor), which lists what matches;
+ * `searched` is what that page was asked for, shown in the field again.
  */
-export async function Shell({ person, active, children }: { person: Person; active: string; children: ReactNode }) {
+export async function Shell({ person, active, searched, children }: { person: Person; active: string; searched?: string; children: ReactNode }) {
   const { lang, t } = await labels(person);
   const menu = person.role === "Teacher" ? TEACHER_MENU : STUDENT_MENU;
+  const search = {
+    action: person.role === "Teacher" ? "/teacher/catalog" : "/catalog",
+    label: menu.find((item) => item.href === active)?.modules ? t.searchModules : t.searchSubjects,
+    value: searched,
+  };
   return (
     <div className="shell">
-      <AppBar lang={lang} person={person} home={startPage(person.role)} />
+      <AppBar lang={lang} person={person} home={startPage(person.role)} search={search} />
       <aside className="sidebar">
         <nav aria-label={t.menu}>
           <ul>

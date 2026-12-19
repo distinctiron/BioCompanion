@@ -4,7 +4,8 @@ import type { Person } from "../people";
 import { Logo } from "./Logo";
 import { LanguagePicker } from "./LanguagePicker";
 
-export function AppBar({ lang, person, home }: { lang: Lang; person?: Person; home: string }) {
+/** `search`: the field between the logo and the language picker; it asks `action` for `?q=` what was typed. */
+export function AppBar({ lang, person, home, search }: { lang: Lang; person?: Person; home: string; search?: { action: string; label: string; value?: string } }) {
   const initials = person?.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return (
     <header className="appbar">
@@ -12,6 +13,11 @@ export function AppBar({ lang, person, home }: { lang: Lang; person?: Person; ho
         <Logo />
         <span>Biology Companion</span>
       </Link>
+      {search && (
+        <form method="get" action={search.action} role="search" className="appbar-search">
+          <input type="search" name="q" aria-label={search.label} placeholder={search.label} defaultValue={search.value} />
+        </form>
+      )}
       <span className="spacer" />
       <LanguagePicker lang={lang} />
       {person && (

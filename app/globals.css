@@ -53,6 +53,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .brand { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--text); text-decoration: none; font-weight: 600; font-size: 1.1rem; }
+/* The search field: between the logo and the language picker. */
+.appbar .appbar-search { flex: 0 1 300px; min-width: 0; margin: 0 0 0 0.75rem; }
+.appbar .appbar-search input {
+  width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 0.4rem 0.75rem;
+}
+.appbar .appbar-search input::placeholder { color: var(--muted); }
+.appbar .appbar-search input:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); background: var(--surface); }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center;
   background: var(--tint-brand); color: var(--brand); font-weight: 600; font-size: 0.85rem;
@@ -127,9 +135,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 @media (max-width: 720px) {
   .appbar { padding: 0 0.75rem; }
   .brand span { font-size: 1rem; }
+  /* The search field takes a row of its own under the logo, full width. */
+  .appbar:has(.appbar-search) { height: auto; min-height: var(--appbar-height); flex-wrap: wrap; row-gap: 0; padding-top: 0.7rem; padding-bottom: 0.6rem; }
+  .appbar .appbar-search { order: 1; flex: 1 0 100%; margin: 0.55rem 0 0; display: block; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
-  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
-  .nav-item { white-space: nowrap; }
+  /* The menu wraps instead of running off the side: every entry, Sign out included, is in sight. */
+  .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .sidebar li { flex: 0 0 auto; }
+  .nav-item { white-space: nowrap; width: auto; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
   .login { padding: 1.5rem 0.75rem; }

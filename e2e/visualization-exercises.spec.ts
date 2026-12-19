@@ -132,3 +132,97 @@ test("Complete an interactive exercise: click a spot and answer the questions be
   await student.setViewportSize({ width: 390, height: 800 });
   await expect(student.getByRole("group", { name: "Visualization: click a spot" })).toBeVisible();
 });
+
+// ExerciseEditor and Exercise as sketched, at desktop and phone width: the app bar's search field
+// between the logo and the language picker, and every menu entry in sight.
+const EDITOR = `/__check/sign-in?role=Teacher&next=${encodeURIComponent("/teacher/catalog/[id]/exercises/[exerciseId]")}`;
+
+async function openSeededExercise(student: Page) {
+  await student.goto("/__check/sign-in?role=Student&next=/catalog");
+  await student.getByRole("link", { name: "Open subject: Cell Biology" }).click();
+  await student.getByText("Module 2: Membranes").click();
+  await student.getByRole("link", { name: "Find the channel" }).click();
+  await expect(student.getByRole("group", { name: "Visualization: click a spot" })).toBeVisible();
+}
+
+/** The search field sits in the app bar after the logo and before the language picker, inside the screen. */
+async function expectSearchInAppBar(page: Page, name: string, width: number) {
+  const bar = page.getByRole("banner");
+  const field = bar.getByRole("searchbox", { name });
+  await expect(field).toBeVisible();
+  await expect(field).toHaveAttribute("placeholder", name);
+  const box = (await field.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.width).toBeGreaterThanOrEqual(160);
+  const order = await bar.evaluate((el) => {
+    const at = (sel: string) => [...el.querySelectorAll("*")].indexOf(el.querySelector(sel)!);
+    return [at(".brand"), at("input[type=search]"), at(".lang-picker")];
+  });
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+}
+
+test("ExerciseEditor has 'Search modules' in the app bar, and it finds a Module's Subject", async ({ page }) => {
+  await page.goto(EDITOR);
+  await expect(page.getByRole("heading", { level: 1, name: "Edit exercise: Find the channel" })).toBeVisible();
+  await expectSearchInAppBar(page, "Search modules", 1280);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expectSearchInAppBar(page, "Search modules", 390);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // "DNA" is a Module of Genetics: the search leads to CatalogEditor with that Subject, without Cell Biology
+  await page.getByRole("searchbox", { name: "Search modules" }).fill("dna");
+  await page.getByRole("searchbox", { name: "Search modules" }).press("Enter");
+  const subjects = page.getByRole("list", { name: "All subjects" });
+  await expect(subjects.getByRole("link", { name: "Genetics" })).toBeVisible();
+  await expect(subjects.getByRole("link", { name: "Cell Biology" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Search modules" })).toHaveValue("dna");
+  // emptied, it lists every Subject again
+  await page.getByRole("searchbox", { name: "Search modules" }).fill("");
+  await page.getByRole("searchbox", { name: "Search modules" }).press("Enter");
+  await expect(subjects.getByRole("link", { name: "Cell Biology" })).toBeVisible();
+  await expect(subjects.getByRole("link", { name: "Genetics" })).toBeVisible();
+});
+
+test("Exercise has 'Search subjects' in the app bar, and it finds a published Subject", async ({ page }) => {
+  await openSeededExercise(page);
+  await expectSearchInAppBar(page, "Search subjects", 1280);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expectSearchInAppBar(page, "Search subjects", 390);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("searchbox", { name: "Search subjects" }).fill("cell");
+  await page.getByRole("searchbox", { name: "Search subjects" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Subjects" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open subject: Cell Biology" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open subject: Genetics" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Search subjects" })).toHaveValue("cell");
+  // a Draft is never found by a Student
+  await page.getByRole("searchbox", { name: "Search subjects" }).fill("hidden draft");
+  await page.getByRole("searchbox", { name: "Search subjects" }).press("Enter");
+  await expect(page.getByText("No subjects match your search.")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Open subject/ })).toHaveCount(0);
+});
+
+/** At phone width every menu entry, Sign out included, is on the screen: none is cut off at the edge. */
+async function expectWholeMenuInSight(page: Page, entries: string[]) {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  for (const name of entries) {
+    const entry = name === "Sign out" ? menu.getByRole("button", { name }) : menu.getByRole("link", { name, exact: true });
+    await expect(entry).toBeVisible();
+    const box = (await entry.boundingBox())!;
+    expect(box.x, name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(390);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
+
+test("ExerciseEditor at phone width shows the whole menu", async ({ page }) => {
+  await page.goto(EDITOR);
+  await expectWholeMenuInSight(page, ["Catalog", "Media", "Question queue", "Class setup", "Invite students", "Class roster", "Class progress", "Flagged answers", "Passkeys", "Sign out"]);
+});
+
+test("Exercise at phone width shows the whole menu", async ({ page }) => {
+  await openSeededExercise(page);
+  await expectWholeMenuInSight(page, ["Catalog", "Progress", "My questions", "My account", "Sign out"]);
+});

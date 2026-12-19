@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openCheckDatabase } from "@/db/database";
-import { catalog } from "@/catalog";
+import { catalog, matching } from "@/catalog";
 
 describe("catalog", () => {
   it("a Subject is a Draft until published; only Published ones are listed to Students; publishing writes an audit entry", async () => {
@@ -62,5 +62,18 @@ describe("catalog", () => {
     expect(c.subjectInput({ title: "  ", level: "" })).toBeUndefined();
     expect(c.moduleInput({ name: " M ", summary: null })).toEqual({ name: "M", summary: "" });
     expect(c.moduleInput({ name: "", summary: "" })).toBeUndefined();
+  });
+
+  it("the app bar's search lists Subjects by title and, given the Modules, by a Module's name", async () => {
+    const c = catalog(await openCheckDatabase());
+    const botany = await c.createSubject({ title: "Botany", level: "1.g" });
+    const zoology = await c.createSubject({ title: "Zoology", level: "2.g" });
+    await c.addModule(zoology.id, { name: "Arthropods", summary: "" });
+    const all = await c.all();
+    expect(matching(all, "  ")).toEqual(all);
+    expect(matching(all, " BOTAN ").map((s) => s.id)).toEqual([botany.id]);
+    expect(matching(all, "arthro")).toEqual([]);
+    expect(matching(all, "arthro", await c.allModules()).map((s) => s.id)).toEqual([zoology.id]);
+    expect(matching(await c.published(), "botan")).toEqual([]);
   });
 });

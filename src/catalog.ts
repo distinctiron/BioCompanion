@@ -13,6 +13,17 @@ const SUBJECT = "id, title, level, status";
  * The Catalog's rules: Subjects with a free-text Level and ordered Modules, Draft until the
  * Teacher publishes. Students only ever see Published Subjects. Who may call it is checked by the callers.
  */
+/**
+ * The app bar's search: of these Subjects, the ones whose title has what was typed or, when Modules are
+ * given ("Search modules"), that have a Module whose name does. Nothing typed: all of them.
+ */
+export function matching(subjects: Subject[], typed: string, modules: Module[] = []): Subject[] {
+  const q = typed.trim().toLowerCase();
+  if (!q) return subjects;
+  const withModule = new Set(modules.filter((m) => m.name.toLowerCase().includes(q)).map((m) => m.subject_id));
+  return subjects.filter((s) => s.title.toLowerCase().includes(q) || withModule.has(s.id));
+}
+
 export function catalog(db: Database) {
   const one = async (id: string, onlyPublished: boolean) => {
     if (!ID.test(id)) return undefined;
