@@ -203,3 +203,25 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
 .option-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; align-items: end; gap: 0.75rem; }
 .option-row .check { height: 2.6rem; align-items: center; white-space: nowrap; }
 @media (max-width: 600px) { .option-row { grid-template-columns: 1fr; } .option-row .check { height: auto; } }
+
+/* Review fixes (round 3): rows keep one arrangement at every width */
+.row-item > .link { flex: 1 1 0; }
+.row-item.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) auto; align-items: center; }
+.row-item.cols > :nth-child(2) { text-align: left; }
+.row-item.cols > .badge { justify-self: end; }
+@media (max-width: 720px) {
+  .row-item.cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.25rem; }
+  .row-item.cols > :nth-child(1) { grid-column: 1; grid-row: 1; }
+  .row-item.cols > .badge { grid-column: 2; grid-row: 1; }
+  .row-item.cols > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
+.row-item.with-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.row-item.with-actions > .row-actions { justify-self: end; }
+.row-text strong { margin-right: 0.5rem; }
+.module-progress { display: grid; gap: 0.4rem; margin-bottom: 0.75rem; }
+.module-progress > .rows { margin: 0; }
+.row-item > .link ~ .spacer { display: none; }
+.page-head > h1 { margin: 0; }
+.page-head > .head-actions { margin-bottom: 0; }
+form > .page-head { margin-bottom: 0.5rem; }
+.page-head.editor > h1 { flex: 1 1 auto; }

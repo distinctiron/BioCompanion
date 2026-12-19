@@ -18,10 +18,9 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
       {list.length > 0 && (
         <ul className="rows" aria-label={label}>
           {list.map((e) => (
-            <li key={e.id} className="row-item">
+            <li key={e.id} className="row-item cols">
               <Link className="link" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
               <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
-              <span className="spacer" />
               <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
             </li>
           ))}
@@ -71,11 +70,9 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
         {modules.length === 0 && <p className="muted">{t.noModules}</p>}
         <ol className="rows" aria-label={t.modules}>
           {modules.map((m, i) => (
-            <li key={m.id} className="row-item">
-              <strong>{i + 1}. {m.name}</strong>
-              <span className="muted">{m.summary}</span>
-              <span className="spacer" />
-              <form action={`/api/catalog/modules/${m.id}`} method="post" className="inline">
+            <li key={m.id} className="row-item with-actions">
+              <span className="row-text"><strong>{i + 1}. {m.name}</strong> <span className="muted">{m.summary}</span></span>
+              <form action={`/api/catalog/modules/${m.id}`} method="post" className="inline row-actions">
                 <input type="hidden" name="subject" value={id} />
                 <button name="move" value="up" className="btn ghost small" disabled={i === 0} aria-label={`${t.move} ${m.name} ${t.moveUp}`}>↑</button>
                 <button name="move" value="down" className="btn ghost small" disabled={i === modules.length - 1} aria-label={`${t.move} ${m.name} ${t.moveDown}`}>↓</button>

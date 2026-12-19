@@ -58,13 +58,13 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
       </nav>
       <form action={action} method="post" className="form" aria-label={saved ? t.editExercise : t.writeExercise}>
         <input type="hidden" name="subject" value={subject.id} />
-        <div className="page-head">
+        <div className="page-head editor">
           <h1>{saved ? `${t.editExercise}: ${saved.title}` : t.writeExercise}</h1>
-        </div>
-        <div className="head-actions">
-          {saved && <span className={`badge ${published ? "ok" : "warn"}`}>{published ? t.published : t.draft}</span>}
-          <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
-          <Link href={`/teacher/catalog/${subject.id}`} className="btn ghost">{t.cancel}</Link>
+          <div className="head-actions">
+            {saved && <span className={`badge ${published ? "ok" : "warn"}`}>{published ? t.published : t.draft}</span>}
+            <Link href={`/teacher/catalog/${subject.id}`} className="btn ghost">{t.cancel}</Link>
+            <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
+          </div>
         </div>
         {error && (
           <div className="alert error" role="alert">

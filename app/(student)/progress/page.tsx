@@ -45,7 +45,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           </div>
           <progress value={s.percent} max={100} aria-label={`${t.subjectCompletion}: ${s.subject.title}`} />
           {s.modules.map((m, i) => (
-            <div key={m.id} aria-label={`${t.module} ${i + 1}: ${m.name}`} role="group">
+            <div key={m.id} className="module-progress" aria-label={`${t.module} ${i + 1}: ${m.name}`} role="group">
               <div className="row-item">
                 <strong>{t.module} {i + 1}: {m.name}</strong>
                 <span className="spacer" />

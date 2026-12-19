@@ -19,10 +19,9 @@ export default async function CatalogEditorPage() {
         <h2>{t.allSubjects}</h2>
         <ul className="rows" aria-label={t.allSubjects}>
           {subjects.map((s) => (
-            <li key={s.id} className="row-item">
+            <li key={s.id} className="row-item cols">
               <Link href={`/teacher/catalog/${s.id}`} className="link">{s.title}</Link>
               <span className="muted">{s.level}</span>
-              <span className="spacer" />
               <span className={`badge ${s.status === "published" ? "ok" : "warn"}`}>{s.status === "published" ? t.published : t.draft}</span>
             </li>
           ))}
