@@ -17,12 +17,25 @@ export interface MediaStore {
 export interface AiGateway {
   generate(req: { system: string; prompt: string; model?: string }): Promise<string>;
 }
-export type OutsideServices = { email: Mailer; media: MediaStore; ai: AiGateway };
+export type OutsideServices = {
+  email: Mailer;
+  media: MediaStore;
+  ai: AiGateway;
+  /**
+   * Check mode only: every email the stand-in "sent", oldest first. A plain function rather than
+   * the Outbox itself, so whoever reads it needs no class: the app lives on globalThis and may have
+   * been made by another bundle (a route's), whose classes are not this bundle's.
+   */
+  checkMail?: () => Email[];
+};
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function outsideServices(settings: Settings, fetchFn: Fetch = (u, i) => fetch(u, i)): OutsideServices {
-  if (settings.checkMode) return { email: logMailer(), media: memoryMedia(), ai: cannedAi() };
+  if (settings.checkMode) {
+    const outbox = logMailer();
+    return { email: outbox, media: memoryMedia(), ai: cannedAi(), checkMail: () => outbox.sent() };
+  }
   return {
     email: resendMailer(settings.resendApiKey!, fetchFn),
     media: blobMedia(settings.blobToken!),

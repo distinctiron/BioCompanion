@@ -1,11 +1,10 @@
 import { app, moveCheckClock, notFound } from "../app-context";
-import { Outbox } from "../server/outside/email";
 
 /** The emails check mode has "sent", newest first; undefined outside check mode. */
 export async function checkInbox() {
   const { settings, services } = await app().catch(() => ({ settings: { checkMode: false }, services: undefined }));
-  if (!settings.checkMode || !(services?.email instanceof Outbox)) return undefined;
-  return services.email.sent().reverse();
+  if (!settings.checkMode || !services?.checkMail) return undefined;
+  return services.checkMail().reverse();
 }
 
 /** GET /__check/clock?minutes=<n>: moves the app's clock ahead, so tests can let time pass. Check mode only. */

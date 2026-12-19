@@ -41,6 +41,9 @@ export type Passkey = { id: string; name: string; addedAt: Date; lastUsedAt: Dat
 
 /** Who is registering a passkey: someone holding a setup or recovery link, or the signed-in Teacher. */
 export type Registrant = { link: string } | { person: Person };
+/** A passkey's id has the shape of a UUID; anything else is turned away before the database sees it. */
+const isPasskeyId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
+
 export type Refusal = { ok: false; reason: "link-not-valid" | "not-allowed" | "not-verified" };
 
 const rpId = (site: Site) => new URL(site.origin).hostname;
@@ -119,7 +122,7 @@ export function teacherAccount({ db, email, teacherEmail, now = () => new Date()
   }
 
   async function hasPasskey(personId: string, passkeyId: string): Promise<boolean> {
-    if (!/^[0-9a-f-]{36}$/i.test(passkeyId)) return false;
+    if (!isPasskeyId(passkeyId)) return false;
     return (await db.query("SELECT 1 FROM passkeys WHERE id = $1 AND person_id = $2", [passkeyId, personId])).length === 1;
   }
 
@@ -211,7 +214,7 @@ export function teacherAccount({ db, email, teacherEmail, now = () => new Date()
      * sessions it opened end. The removal is announced by email. The only passkey left is kept.
      */
     async remove(person: Person, passkeyId: string): Promise<"removed" | "last" | "not-found"> {
-      if (person.role !== "Teacher" || !/^[0-9a-f-]{36}$/i.test(passkeyId)) return "not-found";
+      if (person.role !== "Teacher" || !isPasskeyId(passkeyId)) return "not-found";
       const rows = await db.query<{ name: string }>(
         `DELETE FROM passkeys WHERE id = $1 AND person_id = $2
            AND (SELECT count(*) FROM passkeys WHERE person_id = $2) > 1

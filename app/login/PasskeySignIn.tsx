@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { LABELS, type Lang, type Labels } from "@/i18n/labels";
 import { FriendlyError } from "@/ui/FriendlyError";
+import { postJson } from "@/ui/post-json";
 
 type State =
   | { kind: "idle" }
@@ -18,13 +19,11 @@ export function PasskeySignIn({ lang }: { lang: Lang }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "idle" });
   const [recovering, setRecovering] = useState(false);
-  const post = (path: string, body?: unknown) =>
-    fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
 
   async function signIn() {
     setState({ kind: "busy" });
     try {
-      const opts = await post("/passkeys/sign-in/options");
+      const opts = await postJson("/passkeys/sign-in/options");
       if (!opts.ok) return setState({ kind: "failed", retry: () => void signIn() });
       let response;
       try {
@@ -32,7 +31,7 @@ export function PasskeySignIn({ lang }: { lang: Lang }) {
       } catch {
         return setState({ kind: "refused", key: "notSignedInPasskey" });
       }
-      const res = await post("/passkeys/sign-in", { response });
+      const res = await postJson("/passkeys/sign-in", { response });
       if (res.ok) {
         const { next } = (await res.json()) as { next: string };
         router.push(next);
@@ -47,7 +46,7 @@ export function PasskeySignIn({ lang }: { lang: Lang }) {
   async function recover() {
     setState({ kind: "busy" });
     try {
-      const res = await post("/passkeys/recovery");
+      const res = await postJson("/passkeys/recovery");
       if (res.ok) return setState({ kind: "sent" });
       setState(res.status === 429 ? { kind: "refused", key: "tooManyRecoveryRequests" } : { kind: "failed", retry: () => void recover() });
     } catch {

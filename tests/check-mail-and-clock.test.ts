@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkClock, checkInbox } from "@/check/mail-and-clock";
 import { app, now, resetApp } from "@/app-context";
 
@@ -26,5 +26,18 @@ describe("the check inbox and clock", () => {
     const before = now().getTime();
     expect((await checkClock(new Request("http://localhost/__check/clock?minutes=31"))).status).toBe(200);
     expect(now().getTime() - before).toBeGreaterThanOrEqual(31 * 60_000);
+  });
+});
+
+describe("the check inbox when another bundle built the app", () => {
+  it("still shows the mail, whichever code first made the app (a route's bundle has its own copy of every class)", async () => {
+    withEnv({ FACTORY_CHECK: "1" });
+    // A route handler is bundled apart from the pages: it has its own copy of every module, yet
+    // finds the app the first request made on globalThis. Load a second copy and let it make the app.
+    vi.resetModules();
+    const other = (await import("@/app-context")) as typeof import("@/app-context");
+    const { services } = await other.app();
+    await services.email.send({ to: "t@x.dk", subject: "Set up your passkey", text: "link" });
+    expect((await checkInbox())?.map((m) => m.subject)).toEqual(["Set up your passkey"]);
   });
 });

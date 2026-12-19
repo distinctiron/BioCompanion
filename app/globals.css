@@ -136,7 +136,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
 .passkey-list li:first-child { border-top: 0; padding-top: 0; }
 .passkey-list p { margin: 0; font-size: 0.9rem; }
-.login-teacher { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.login-student { margin-top: 1rem; }
+.login-teacher { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 .login-teacher .link-button { justify-self: center; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
 .login-teacher .alert .btn { margin-top: 0.6rem; }
 .content > p.muted { max-width: 640px; }

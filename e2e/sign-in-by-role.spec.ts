@@ -51,3 +51,9 @@ test("every page loads the factory's script in check mode", async ({ page, reque
   expect(res.headers()["content-type"]).toMatch(/text\/javascript/);
   expect(res.headers()["x-frame-options"]).toBeUndefined();
 });
+
+test("the seeded Teacher signed in by the check sign-in lands on the page asked for, Passkeys", async ({ page }) => {
+  await page.goto("/__check/sign-in?role=Teacher&next=/teacher/passkeys");
+  await expect(page).toHaveURL(/\/teacher\/passkeys$/);
+  await expect(page.getByRole("heading", { name: "Passkeys", level: 1 })).toBeVisible();
+});

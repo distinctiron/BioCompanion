@@ -1,6 +1,7 @@
 import { personFromSession, signInCookie, siteOf, startPage, teacherAccountOf } from "./app-context";
 import { readCookie } from "./cookies";
 import { SESSION_COOKIE } from "./session";
+import type { Refusal } from "./teacher-account";
 
 /**
  * The HTTP side of the Teacher's passkeys. Every rule lives in the teacher-account module;
@@ -15,6 +16,9 @@ const body = async (req: Request): Promise<Record<string, unknown>> => {
     return {};
   }
 };
+/** How each refusal answers: a used or old link is gone (410); the rest are forbidden or bad. */
+const REFUSAL_STATUS: Record<Refusal["reason"], number> = { "link-not-valid": 410, "not-allowed": 403, "not-verified": 400 };
+const refused = (refusal: Refusal) => json({ error: refusal.reason }, REFUSAL_STATUS[refusal.reason]);
 const signedIn = (req: Request) => personFromSession(readCookie(req.headers.get("cookie"), SESSION_COOKIE));
 
 /** Who registers: the holder of a link, or else the signed-in person (only a Teacher is let through). */
@@ -44,7 +48,7 @@ export async function registrationOptions(req: Request) {
   const who = await registrant(req, await body(req));
   if (!who) return json({ error: "notAllowed" }, 403);
   const result = await (await teacherAccountOf()).registrationOptions(who, await siteOf(req));
-  if (!result.ok) return json({ error: result.reason }, result.reason === "link-not-valid" ? 410 : 403);
+  if (!result.ok) return refused(result);
   return json(result.options);
 }
 
@@ -55,7 +59,7 @@ export async function register(req: Request) {
   if (!who) return json({ error: "notAllowed" }, 403);
   const name = typeof b.name === "string" ? b.name : undefined;
   const result = await (await teacherAccountOf()).register(who, b.response as never, await siteOf(req), name);
-  if (!result.ok) return json({ error: result.reason }, result.reason === "link-not-valid" ? 410 : result.reason === "not-allowed" ? 403 : 400);
+  if (!result.ok) return refused(result);
   return json({ ok: true });
 }
 

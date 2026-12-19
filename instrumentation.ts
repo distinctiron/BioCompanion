@@ -11,7 +11,5 @@ export async function register() {
   const settings = await prepareToStart();
   if (!settings.appUrl) return;
   const { firstStart } = await import("./src/app-context");
-  await firstStart({ origin: new URL(settings.appUrl).origin }).catch((e) =>
-    console.error("first start: the passkey setup email could not be sent yet:", e instanceof Error ? e.message : e),
-  );
+  await firstStart({ origin: new URL(settings.appUrl).origin });
 }

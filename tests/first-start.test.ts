@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { register } from "../instrumentation";
 import { checkInbox } from "@/check/mail-and-clock";
-import { resetApp } from "@/app-context";
+import { app, firstStart, resetApp } from "@/app-context";
 
 /** "On first start, the app emails the Teacher's address a link to register the first passkey." */
 function env(e: Record<string, string>) {
@@ -27,5 +27,33 @@ describe("when the server starts", () => {
     env({});
     await register();
     expect(await checkInbox()).toEqual([]);
+  });
+});
+
+describe("when the setup email cannot be sent", () => {
+  it("logs one structured line naming only where and the error's kind, never its message or the address, and tries again next time", async () => {
+    env({ APP_URL: "https://biology.school.dk" });
+    const { services } = await app();
+    const send = services.email.send.bind(services.email);
+    let fail = true;
+    services.email.send = async (m) => {
+      if (fail) throw new Error(`Resend refused mail to ${m.to}`);
+      return send(m);
+    };
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await register();
+      const said = [...out.mock.calls, ...err.mock.calls].map((c) => c.join(" "));
+      expect(err).not.toHaveBeenCalled();
+      expect(said.map((l) => JSON.parse(l))).toEqual([{ event: "error", where: "first-start", kind: "Error" }]);
+      expect(said.join("\n")).not.toMatch(/Resend refused|@/);
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+    fail = false;
+    await firstStart({ origin: "https://biology.school.dk" });
+    expect((await checkInbox())!.filter((m) => /set up your passkey/i.test(m.subject))).toHaveLength(1);
   });
 });

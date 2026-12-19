@@ -47,3 +47,17 @@ test("Login fits a phone screen", async ({ page }) => {
   expect(width).toBeLessThanOrEqual(375);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport();
 });
+
+test("below Teacher accounts, Continue as student leads to the Catalog, and a signed-in Student lands there", async ({ page }) => {
+  await page.goto("/login");
+  const note = page.getByRole("note").filter({ hasText: "Teacher accounts" });
+  const student = page.getByRole("link", { name: "Continue as student" });
+  await expect(student).toBeVisible();
+  expect((await student.boundingBox())!.y).toBeGreaterThan((await note.boundingBox())!.y);
+  await expect(student).toHaveAttribute("href", "/catalog");
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue as teacher" })).toHaveCount(0);
+  await page.goto("/__check/sign-in?role=Student&next=/login");
+  await expect(page).toHaveURL(/\/catalog$/);
+  await expect(page.getByRole("heading", { name: "Subjects" })).toBeVisible();
+});

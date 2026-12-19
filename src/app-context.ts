@@ -7,6 +7,7 @@ import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader 
 import { teacherAccount, type Site, type TeacherAccount } from "./teacher-account";
 import { CHECK_TEACHER_EMAIL } from "./check/seed";
 import { REQUEST_ORIGIN_HEADER } from "./request-origin";
+import { serverLog } from "./server/log";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -33,7 +34,9 @@ export async function teacherAccountOf(): Promise<TeacherAccount> {
 /**
  * Where the app is reached: APP_URL when set, else the request's own address (its URL in a route,
  * the address proxy.ts stamps in a page). Links emailed to the Teacher are built from it and passkeys
- * are bound to it, so it never comes from a Host or X-Forwarded-Host header a client can send.
+ * are bound to it, so its host never comes from a Host or X-Forwarded-Host header a client can send.
+ * Without APP_URL its scheme can: under `next start` Next builds the request URL's protocol from the
+ * client's X-Forwarded-Proto. Set APP_URL wherever the address must not move at all.
  */
 export async function siteOf(req: Request | Headers): Promise<Site> {
   const { settings } = await app();
@@ -58,11 +61,16 @@ export function app(): Promise<App> {
  * instrumentation.ts runs it as the server starts when APP_URL says where the app is. Without
  * APP_URL the app learns its address only from a request, so the first visit to Login runs it: a
  * gap in the spec, which asks for the email "on first start" but lets APP_URL be unset. It runs
- * once per server; when the email could not be sent, the next call (the next visit to Login) tries again.
+ * once per server. It never fails its caller: when the email could not be sent, that is logged
+ * (only where, and the error's kind) and the next call (the next visit to Login) tries again.
  */
 export function firstStart(site: Site): Promise<void> {
-  globalCache.__bioFirstStart ??= teacherAccountOf().then((account) => account.firstStart(site));
-  globalCache.__bioFirstStart.catch(() => (globalCache.__bioFirstStart = undefined));
+  globalCache.__bioFirstStart ??= teacherAccountOf()
+    .then((account) => account.firstStart(site))
+    .catch((e) => {
+      globalCache.__bioFirstStart = undefined;
+      serverLog().error("first-start", e);
+    });
   return globalCache.__bioFirstStart;
 }
 
@@ -114,17 +122,22 @@ export async function signInCookie(req: Request, person: Person, passkeyId?: str
   return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings) });
 }
 
-/** A redirect that signs the person in. */
+/**
+ * A redirect that signs the person in. `next` is a path on this app (see safeNext), sent as it is:
+ * a relative Location keeps the browser on the origin it used, the one the cookie is set for. Built
+ * from req.url it could name another origin (the server's own address, behind the factory's proxy),
+ * where the browser holds no session and lands on Login.
+ */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
   const cookie = await signInCookie(req, person);
-  return new Response(null, { status: 303, headers: { location: new URL(next, req.url).toString(), "set-cookie": cookie } });
+  return new Response(null, { status: 303, headers: { location: safeNext(next, startPage(person.role)), "set-cookie": cookie } });
 }
 
 /** A redirect to the sign-in page that signs the person out. */
 export async function signOutResponse(req: Request): Promise<Response> {
   const { settings } = await app();
   const cookie = sessionCookieHeader("", { https: isHttps(req), framed: inFactory(settings), maxAge: 0 });
-  return new Response(null, { status: 303, headers: { location: new URL("/login", req.url).toString(), "set-cookie": cookie } });
+  return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": cookie } });
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });

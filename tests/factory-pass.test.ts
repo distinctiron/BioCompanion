@@ -47,7 +47,7 @@ describe("factory pass", () => {
     env({ FACTORY_PASS_KEY: KEY });
     const res = await get(makePass({ email: "new.person@x.dk", name: "New Person", role: "Teacher", exp: inAnHour() }), "/teacher/catalog");
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("https://preview.example/teacher/catalog");
+    expect(res.headers.get("location")).toBe("/teacher/catalog");
     const cookie = res.headers.get("set-cookie")!;
     expect(cookie).toMatch(/SameSite=None; Secure; Partitioned/);
     const me = await personFromSession(readCookie(cookie, SESSION_COOKIE));
@@ -57,6 +57,6 @@ describe("factory pass", () => {
   it("only sends to a path on the app", async () => {
     env({ FACTORY_PASS_KEY: KEY });
     const res = await get(makePass({ email: "s@x.dk", name: "S", role: "Student", exp: inAnHour() }), "https://evil.example/");
-    expect(new URL(res.headers.get("location")!).host).toBe("preview.example");
+    expect(res.headers.get("location")).toBe("/catalog");
   });
 });

@@ -24,7 +24,9 @@ describe("check sign-in", () => {
     withEnv({ FACTORY_CHECK: "1" });
     const res = await checkSignIn(new Request(`http://localhost/__check/sign-in?role=${role}&next=/somewhere?x=1`));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost/somewhere?x=1");
+    // A path, not an address: the browser stays on the origin it used, the one that holds the cookie
+    // (behind the factory's proxy the server's own idea of its address is another origin).
+    expect(res.headers.get("location")).toBe("/somewhere?x=1");
     const cookie = res.headers.get("set-cookie")!;
     const me = await personFromSession(readCookie(cookie, SESSION_COOKIE));
     expect(me?.role).toBe(role);
@@ -33,7 +35,7 @@ describe("check sign-in", () => {
   it("never sends anyone off the app", async () => {
     withEnv({ FACTORY_CHECK: "1" });
     const res = await checkSignIn(new Request("http://localhost/__check/sign-in?role=Student&next=//evil.example/x"));
-    expect(new URL(res.headers.get("location")!).host).toBe("localhost");
+    expect(res.headers.get("location")).toBe("/catalog");
   });
 
   it("refuses a role the plan does not have", async () => {

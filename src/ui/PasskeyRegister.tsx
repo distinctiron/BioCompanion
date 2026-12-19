@@ -4,8 +4,15 @@ import { useRouter } from "next/navigation";
 import { startRegistration } from "@simplewebauthn/browser";
 import { LABELS, type Lang, type Labels } from "../i18n/labels";
 import { FriendlyError } from "./FriendlyError";
+import { postJson } from "./post-json";
 
 type State = { kind: "idle" } | { kind: "busy" } | { kind: "done" } | { kind: "refused"; key: keyof Labels } | { kind: "failed" };
+
+/** What a refused answer from /passkeys/register(/options) shows: a gone link (410), a server fault, or no passkey made. */
+function refusedState(res: Response): State {
+  if (res.status === 410) return { kind: "refused", key: "linkNoLongerWorksText" };
+  return res.status >= 500 ? { kind: "failed" } : { kind: "refused", key: "passkeyNotMade" };
+}
 
 /**
  * Registers a passkey on this device: for the holder of a setup or recovery link (which only
@@ -17,25 +24,19 @@ export function PasskeyRegister({ lang, link, buttonLabel }: { lang: Lang; link?
   const [name, setName] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
 
-  async function post(path: string, body: unknown) {
-    return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  }
-
   async function send() {
     setState({ kind: "busy" });
     try {
-      const opts = await post("/passkeys/register/options", { link });
-      if (opts.status === 410) return setState({ kind: "refused", key: "linkNoLongerWorksText" });
-      if (!opts.ok) return setState(opts.status >= 500 ? { kind: "failed" } : { kind: "refused", key: "passkeyNotMade" });
+      const opts = await postJson("/passkeys/register/options", { link });
+      if (!opts.ok) return setState(refusedState(opts));
       let response;
       try {
         response = await startRegistration({ optionsJSON: await opts.json() });
       } catch {
         return setState({ kind: "refused", key: "passkeyNotMade" });
       }
-      const res = await post("/passkeys/register", { link, response, name });
-      if (res.status === 410) return setState({ kind: "refused", key: "linkNoLongerWorksText" });
-      if (!res.ok) return setState(res.status >= 500 ? { kind: "failed" } : { kind: "refused", key: "passkeyNotMade" });
+      const res = await postJson("/passkeys/register", { link, response, name });
+      if (!res.ok) return setState(refusedState(res));
       setName("");
       setState({ kind: "done" });
       if (!link) router.refresh();
