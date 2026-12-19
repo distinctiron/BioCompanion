@@ -33,11 +33,3 @@ export function sessionCookieHeader(value: string, opts: { https: boolean; frame
   return parts.join("; ");
 }
 
-export function readCookie(header: string | null, name: string): string | undefined {
-  if (!header) return undefined;
-  for (const part of header.split(";")) {
-    const [k, ...v] = part.trim().split("=");
-    if (k === name) return v.join("=");
-  }
-  return undefined;
-}

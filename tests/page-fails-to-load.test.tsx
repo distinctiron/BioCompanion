@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { languageOf, langFromCookies } from "@/i18n/labels";
+import { LANG_COOKIE, languageOf, langFromCookies } from "@/i18n/labels";
 import GlobalError from "../app/global-error";
 
 const ana = { id: "1", email: "ana@biology.example", name: "Ana", role: "Student" as const, language: "en" as const };
@@ -21,6 +21,11 @@ it("the language picked on the device is read from the cookies", () => {
   expect(langFromCookies("theme=x; lang=da")).toBe("da");
   expect(langFromCookies("lang=xx")).toBeUndefined();
   expect(langFromCookies("")).toBeUndefined();
+});
+
+it("reads the same cookie the language picker sets", () => {
+  expect(langFromCookies(`theme=x; ${LANG_COOKIE}=da`)).toBe("da");
+  expect(langFromCookies(`x${LANG_COOKIE}=da`)).toBeUndefined();
 });
 
 it("a page whose layout fails to load shows the friendly message with Try again", () => {

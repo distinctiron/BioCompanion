@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { checkSignIn } from "@/check/sign-in";
 import { resetApp, personFromSession } from "@/app-context";
-import { readCookie, SESSION_COOKIE } from "@/session";
+import { readCookie } from "@/cookies";
+import { SESSION_COOKIE } from "@/session";
 
 function withEnv(env: Record<string, string | undefined>) {
   for (const k of ["FACTORY_CHECK", "FACTORY_PASS_KEY", "DATABASE_URL", "BLOB_READ_WRITE_TOKEN", "RESEND_API_KEY", "AI_GATEWAY_API_KEY", "SESSION_SECRET", "TEACHER_EMAIL"]) delete process.env[k];

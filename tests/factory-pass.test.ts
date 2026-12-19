@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { factoryPass } from "@/factory/pass";
 import { personFromSession, resetApp } from "@/app-context";
-import { readCookie, SESSION_COOKIE } from "@/session";
+import { readCookie } from "@/cookies";
+import { SESSION_COOKIE } from "@/session";
 
 const KEY = "pass-key-for-tests";
 function makePass(payload: object, key = KEY) {

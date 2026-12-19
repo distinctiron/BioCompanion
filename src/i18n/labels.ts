@@ -1,7 +1,11 @@
+import { readCookie } from "../cookies";
+
 /** The app's own labels, in English and Dansk. Content the Teacher writes is never translated. */
 export const LANGUAGES = ["en", "da"] as const;
 export type Lang = (typeof LANGUAGES)[number];
 /** Each language's name, written in that language: the same whichever labels are showing. */
+/** The cookie that keeps the language picked on this device. */
+export const LANG_COOKIE = "lang";
 export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", da: "Dansk" };
 
 const en = {
@@ -76,11 +80,8 @@ export const isLang = (v: unknown): v is Lang => LANGUAGES.includes(v as Lang);
 
 /** The language picked on this device, from a Cookie header or document.cookie. */
 export function langFromCookies(cookieHeader: string): Lang | undefined {
-  for (const part of cookieHeader.split(";")) {
-    const [name, value] = part.trim().split("=");
-    if (name === "lang" && isLang(value)) return value;
-  }
-  return undefined;
+  const value = readCookie(cookieHeader, LANG_COOKIE);
+  return isLang(value) ? value : undefined;
 }
 
 /**
