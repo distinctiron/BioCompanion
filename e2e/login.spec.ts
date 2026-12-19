@@ -1,13 +1,11 @@
 import { test, expect } from "@playwright/test";
 
-test("Login has no way to make an account and no teacher button", async ({ page }) => {
+test("Login shows the sign-in form", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByText(/Create an account/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Continue as teacher/ })).toHaveCount(0);
 });
 
 test("Forgot password? does not lead to a page that does not exist yet", async ({ page }) => {

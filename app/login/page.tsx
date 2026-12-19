@@ -5,7 +5,10 @@ import { AppBar } from "@/ui/AppBar";
 import { Logo } from "@/ui/Logo";
 import { LoginForm } from "./LoginForm";
 
-/** Login: email and password for Students. No account creation here and no teacher button. */
+/**
+ * Login: email and password for Students. The sketched "Create an account" row and "Continue as …"
+ * buttons are left out until tickets 03 and 06 build those paths.
+ */
 export default async function LoginPage() {
   const me = await signedInPerson();
   if (me) redirect(startPage(me.role));
