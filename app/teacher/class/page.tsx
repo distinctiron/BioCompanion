@@ -1,38 +1,40 @@
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { app } from "@/app-context";
+import { labels } from "@/i18n/server";
 import { classes } from "@/class";
 import { saveClass } from "./actions";
 
 /** ClassSetup: the Teacher creates the one Class, and sets when joining closes. */
 export default async function ClassSetupPage({ searchParams }: { searchParams: Promise<{ saved?: string; problem?: string }> }) {
   const me = await requireRole("Teacher");
-  const c = await classes((await app()).db).get();
+  const klass = await classes((await app()).db).get();
+  const { t } = await labels(me);
   const { saved, problem } = await searchParams;
   return (
     <Shell person={me} active="/teacher/class">
       <div className="page-head">
-        <h1>{c ? "Class setup" : "Create your class"}</h1>
+        <h1>{klass ? t.classSetup : t.createYourClass}</h1>
       </div>
       <form action={saveClass} className="stack">
-        <p className="muted">Set up the class your students will join with a code you hand out.</p>
-        {saved && <div role="status" className="alert info">Saved</div>}
-        {problem && <div role="alert" className="alert warning">Give the class a name and a level.</div>}
+        <p className="muted">{t.classSetupIntro}</p>
+        {saved && <div role="status" className="alert info">{t.saved}</div>}
+        {problem && <div role="alert" className="alert warning">{t.classProblem}</div>}
         <section className="card form" aria-labelledby="details">
-          <h2 id="details">Class details</h2>
-          <label className="field">Class name<input name="name" defaultValue={c?.name} placeholder="Year 10 Biology – Group B" required /></label>
-          <label className="field">Level<input name="level" defaultValue={c?.level} placeholder="e.g. Year 9 or 1.g" required /></label>
-          <p className="muted">Type any level label; there are no built-in year levels.</p>
+          <h2 id="details">{t.classDetails}</h2>
+          <label className="field">{t.className}<input name="name" defaultValue={klass?.name} placeholder={t.classNamePlaceholder} required /></label>
+          <label className="field">{t.level}<input name="level" defaultValue={klass?.level} placeholder={t.levelPlaceholder} required /></label>
+          <p className="muted">{t.levelHint}</p>
         </section>
         <section className="card form" aria-labelledby="joining">
-          <h2 id="joining">Joining</h2>
-          <label className="field">Joining closes<input type="date" name="closes" defaultValue={c?.joiningClosesOn ?? ""} /></label>
-          <label className="check"><input type="checkbox" name="closed" defaultChecked={c?.joiningClosed} />Close joining now</label>
-          <p className="muted">Closing joining now stops new students joining straight away, whatever the closing date. Only students with the code can join; nobody can sign up openly or choose teacher access.</p>
+          <h2 id="joining">{t.joining}</h2>
+          <label className="field">{t.joiningCloses}<input type="date" name="closes" defaultValue={klass?.joiningClosesOn ?? ""} /></label>
+          <label className="check"><input type="checkbox" name="closed" defaultChecked={klass?.joiningClosed} />{t.closeJoiningNow}</label>
+          <p className="muted">{t.joiningHint}</p>
         </section>
-        {!c && <div className="alert info">A join code is generated when you create the class.</div>}
+        {!klass && <div className="alert info">{t.codeGenerated}</div>}
         <div className="row right">
-          <button className="btn primary" type="submit">{c ? "Save" : "Create class"}</button>
+          <button className="btn primary" type="submit">{klass ? t.save : t.createClass}</button>
         </div>
       </form>
     </Shell>

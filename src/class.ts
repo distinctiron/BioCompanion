@@ -12,7 +12,7 @@ export type Class = {
 
 /** No 0/O/1/I/L: a code is read aloud and typed by hand. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const JOIN_CODE_LENGTH = 8;
+const JOIN_CODE_LENGTH = 8;
 
 export function newJoinCode(): string {
   return Array.from({ length: JOIN_CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
@@ -22,14 +22,28 @@ type Row = { name: string; level: string; join_code: string; joining_closes_on: 
 const SELECT = "name, level, join_code, to_char(joining_closes_on, 'YYYY-MM-DD') AS joining_closes_on, joining_closed";
 const toClass = (r: Row): Class => ({ name: r.name, level: r.level, joinCode: r.join_code, joiningClosesOn: r.joining_closes_on, joiningClosed: r.joining_closed });
 
+/** The school's time zone: the closing day ends at midnight there, not in UTC. */
+export const SCHOOL_TIME_ZONE = "Europe/Copenhagen";
+
+/** Today's date in the school's time zone, as YYYY-MM-DD. */
+export function schoolToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: SCHOOL_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
 /** Whether new Students may join now: not closed by hand, and the closing day (if any) not past. */
-export function joiningOpen(c: Class, today = new Date().toISOString().slice(0, 10)): boolean {
-  return !c.joiningClosed && (c.joiningClosesOn === null || today <= c.joiningClosesOn);
+export function joiningOpen(klass: Class, today = schoolToday()): boolean {
+  return !klass.joiningClosed && (klass.joiningClosesOn === null || today <= klass.joiningClosesOn);
 }
 
 /** The invite link that carries the Join code, on this app's address. */
 export function inviteLink(origin: string, code: string): string {
   return `${origin.replace(/\/$/, "")}/join/${code}`;
+}
+
+/** The invite link on this app's own address: the setting, else the request's host. */
+export function inviteLinkFor(klass: Class, settings: { appUrl?: string }, requestHeaders: Headers): string {
+  const origin = settings.appUrl ?? `${requestHeaders.get("x-forwarded-proto") ?? "http"}://${requestHeaders.get("host")}`;
+  return inviteLink(origin, klass.joinCode);
 }
 
 /** The one Class, its Join code and its joining rules. */
@@ -44,6 +58,13 @@ export function classes(db: Database) {
       await db.query("INSERT INTO class (name, level, join_code) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [input.name.trim(), input.level.trim(), newJoinCode()]);
       return (await this.get())!;
     },
+    /** Creates the Class when there is none, else saves its details; says which happened. */
+    async save(input: { name: string; level: string; joiningClosesOn: string | null; joiningClosed: boolean }): Promise<{ created: boolean }> {
+      const created = !(await this.get());
+      if (created) await this.create(input);
+      await this.update(input);
+      return { created };
+    },
     async update(input: { name: string; level: string; joiningClosesOn: string | null; joiningClosed: boolean }): Promise<void> {
       await db.query("UPDATE class SET name = $1, level = $2, joining_closes_on = $3, joining_closed = $4", [input.name.trim(), input.level.trim(), input.joiningClosesOn, input.joiningClosed]);
     },
@@ -52,11 +73,6 @@ export function classes(db: Database) {
       const code = newJoinCode();
       await db.query("UPDATE class SET join_code = $1", [code]);
       return code;
-    },
-    /** The Class, when this is its current Join code. */
-    async byCode(code: string): Promise<Class | undefined> {
-      const c = await this.get();
-      return c && c.joinCode === code.trim().toUpperCase() ? c : undefined;
     },
   };
 }

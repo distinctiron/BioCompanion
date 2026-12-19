@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label, doneLabel }: { value: string; label: string; doneLabel: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -15,7 +15,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         } catch {}
       }}
     >
-      {done ? "Copied" : label}
+      {done ? doneLabel : label}
     </button>
   );
 }
