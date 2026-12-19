@@ -71,6 +71,8 @@ export function classes(db: Database) {
     /** A new Join code; the old one, and every Invite link with it, stops working. */
     async resetCode(): Promise<string> {
       const code = newJoinCode();
+      // The old code is remembered, so its Invite links can say it is no longer valid.
+      await db.query("INSERT INTO former_join_codes (code) SELECT join_code FROM class ON CONFLICT DO NOTHING");
       await db.query("UPDATE class SET join_code = $1", [code]);
       return code;
     },

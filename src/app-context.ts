@@ -75,3 +75,21 @@ export async function signOutResponse(req: Request): Promise<Response> {
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });
+
+/** For a form that posts with fetch: signs the person in and answers where to go next. */
+export async function signInJson(req: Request, person: Person, next: string, opts: { remember?: boolean } = {}): Promise<Response> {
+  const { settings } = await app();
+  const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
+  return Response.json({ next: safeNext(next, "/") }, { headers: { "set-cookie": cookie } });
+}
+
+/** This app's own address: APP_URL when set, else the request's. */
+export function appOrigin(settings: { appUrl?: string }, headers: Headers): string {
+  return settings.appUrl ?? `${headers.get("x-forwarded-proto")?.split(",")[0].trim() ?? "http"}://${headers.get("host")}`;
+}
+
+/** A JSON request body as an object; an empty object when it is not one. */
+export async function jsonBody(req: Request): Promise<Record<string, unknown>> {
+  const body = await req.json().catch(() => ({}));
+  return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+}
