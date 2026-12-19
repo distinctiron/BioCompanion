@@ -81,6 +81,8 @@ const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, point
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
+/** How many Attempts Awaiting marking one pass of the marking job takes. */
+const MARK_BATCH = 50;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
@@ -156,6 +158,55 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     await storeAttempt({ ...base, score: marking.mark, parts, awaiting: false, aiMarked });
     return { score: marking.mark, parts, feedback: marking.mark === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked, awaiting: false, answer: text };
   };
+  /** The parts of an Attempt's stored answers, scored against the Answer key; "no-answer" when they do not fit it. */
+  const scoreGiven = (e: PublishedExercise, answers: AttemptRow["answers"]): Part[] | "no-answer" => {
+    if (e.type === "multiple-choice") {
+      const chosen = (answers as { choice?: number }).choice;
+      const option = typeof chosen === "number" ? e.options[chosen] : undefined;
+      return option ? [{ label: e.prompt, correct: option.correct }] : "no-answer";
+    }
+    return scoreParts(e.id, e.type, e.settings ?? {}, answers as Record<string, string>);
+  };
+  /** Each part is worth the same: the score is the share of parts right. */
+  const share = (parts: Part[]) => Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+  /**
+   * A correction was published: the earlier Attempts are marked again against the new Answer key,
+   * and the Scores follow. Short answers are re-marked only when the Model answer changed: one equal
+   * to the new Model answer is right at once; the others go back to the Guard and the AI, Awaiting
+   * marking until done, and an open Flag on them is withdrawn (it was about the old mark). An Attempt
+   * whose Flag the Teacher decided keeps that mark. `before` is the copy Students had; undefined or
+   * of another type, there is nothing to compare, and the Attempts stay as they are.
+   */
+  const remark = async (before: Content | undefined, e: PublishedExercise) => {
+    if (!before || before.type !== e.type) return;
+    const rows = await db.query<{ id: string; answers: AttemptRow["answers"] }>(
+      `SELECT a.id, a.answers FROM attempts a WHERE a.exercise_id = $1
+         AND NOT EXISTS (SELECT 1 FROM flags f WHERE f.attempt_id = a.id AND f.status <> 'waiting') ORDER BY a.at, a.id`,
+      [e.id],
+    );
+    let toMark = false;
+    for (const a of rows) {
+      if (e.type === "short-answer") {
+        const text = (a.answers as { text?: string }).text ?? ""; // no text: the Guard blocked it later, nothing is kept to mark
+        if (!text || normal(before.model_answer) === normal(e.model_answer)) continue;
+        const exact = normal(text) === normal(e.model_answer);
+        const parts = [partOf(e.prompt, exact ? 100 : 0)];
+        await db.query("DELETE FROM flags WHERE attempt_id = $1 AND status = 'waiting'", [a.id]);
+        await db.query("UPDATE attempts SET score = $2, results = $3::jsonb, awaiting = $4, ai_marked = false WHERE id = $1", [a.id, exact ? 100 : 0, JSON.stringify(parts), !exact]);
+        toMark ||= !exact;
+        continue;
+      }
+      // An answer the new key has no place for (a removed option) is wrong.
+      const parts = scoreGiven(e, a.answers);
+      if (parts === "no-answer" && e.type !== "multiple-choice") continue;
+      const now = parts === "no-answer" ? [{ label: e.prompt, correct: false }] : parts;
+      await db.query("UPDATE attempts SET score = $2, results = $3::jsonb WHERE id = $1", [a.id, share(now), JSON.stringify(now)]);
+    }
+    // Marking as many as one pass takes; what the AI could not take now is left for the scheduled job.
+    if (toMark) for (let pass = 0; pass < 4 && (await api.markAwaiting()) === MARK_BATCH; pass++);
+  };
+  /** The copy Students had before a publish, if the Exercise was ever published. */
+  const publishedCopy = async (id: string) => (await db.query<{ published: Content | null }>("SELECT published FROM exercises WHERE id = $1", [id]))[0]?.published ?? undefined;
   const api = {
     isId: (id: string) => ID.test(id),
     /** Adds a Draft Exercise to a Module, or to one of its Lessons; undefined when either is not found or they do not match. */
@@ -212,18 +263,24 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const e = await api.get(id);
       if (!e || e.lesson_id) return undefined;
       if (e.status === "published" && !e.changed) return e;
+      const before = await publishedCopy(id);
       await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = $1`, [id]);
       await audit(e.title, await subjectOf(e.module_id), "exercise-publish");
+      await remark(before, e);
       return { ...e, status: "published", changed: false };
     },
     /** A Lesson is published: its Draft Exercises, and the saved changes to its Published ones, are published with it, each audited. */
     async publishWithLesson(lessonId: string) {
-      const rows = await db.query<{ title: string; module_id: string }>(
-        `UPDATE exercises SET status = 'published', published = ${COPY}
-         WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY}) RETURNING title, module_id`,
+      const rows = await db.query<{ id: string; title: string; module_id: string; before: Content | null }>(
+        `SELECT id, title, module_id, published AS before FROM exercises WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY})`,
         [lessonId],
       );
-      for (const r of rows) await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+      await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = ANY($1::uuid[])`, [rows.map((r) => r.id)]);
+      for (const r of rows) {
+        await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+        const now = await api.get(r.id);
+        if (now) await remark(r.before ?? undefined, now);
+      }
     },
     async unpublish(id: string): Promise<Exercise | undefined> {
       const e = await api.get(id);
@@ -300,22 +357,14 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       if (!e) return undefined;
       const reasoning = str(answer.reasoning);
       if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
-      let parts: Part[];
       let given: AttemptRow["answers"];
       if (e.type === "multiple-choice") {
         const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-        if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-        parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
         given = { choice: chosen };
-      } else {
-        const fields = answer.fields ?? {};
-        const scored = scoreParts(e.id, e.type, e.settings ?? {}, fields);
-        if (scored === "no-answer") return "no-answer";
-        parts = scored;
-        given = fields;
-      }
-      // Each part is worth the same: the score is the share of parts right.
-      const score = Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+      } else given = answer.fields ?? {};
+      const parts = scoreGiven(e, given);
+      if (parts === "no-answer") return "no-answer";
+      const score = share(parts);
       await storeAttempt({ personId, exerciseId: id, answers: given, score, parts, reasoning, awaiting: false, aiMarked: false });
       return { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false };
     },
@@ -326,15 +375,16 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
      */
     async markAwaiting(): Promise<number> {
       if (!mark) return 0;
-      const rows = await db.query<{ id: string; exercise_id: string; answers: { text?: string } }>("SELECT id, exercise_id, answers FROM attempts WHERE awaiting ORDER BY at, id LIMIT 50");
+      const rows = await db.query<{ id: string; exercise_id: string; answers: { text?: string } }>(`SELECT id, exercise_id, answers FROM attempts WHERE awaiting ORDER BY at, id LIMIT ${MARK_BATCH}`);
       let settled = 0;
       for (const a of rows) {
         const e = await api.openable(a.exercise_id);
+        if (!e) continue; // not open to Students now (unpublished): it waits, its text is kept
         const text = a.answers.text ?? "";
-        const m = e && text ? await mark(e.prompt, e.model_answer, text) : ({ status: "blocked" } as const);
+        const m = text ? await mark(e.prompt, e.model_answer, text) : ({ status: "blocked" } as const);
         if (m.status === "unavailable") continue;
         const score = m.status === "marked" ? m.mark : 0;
-        const parts = [partOf(e?.prompt ?? "", score)];
+        const parts = [partOf(e.prompt, score)];
         await db.query("UPDATE attempts SET awaiting = false, ai_marked = $2, score = $3, results = $4::jsonb, answers = $5::jsonb WHERE id = $1", [
           a.id, m.status === "marked", score, JSON.stringify(parts), JSON.stringify(m.status === "marked" ? { text } : {}),
         ]);
