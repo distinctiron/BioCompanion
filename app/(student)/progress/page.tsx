@@ -27,7 +27,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   return (
     <Shell person={me} active="/progress">
       <div className="page-head"><h1>{t.yourProgress}</h1></div>
-      <form method="get" className="toolbar row">
+      <form method="get" className="toolbar row start">
         <label className="field">{t.periodLabel}
           <select name="period" defaultValue={period} aria-label={t.periodLabel}>
             <option value="week">{t.periodThisWeek}</option>

@@ -99,7 +99,6 @@ function markByOverlap(prompt: ModelPrompt): string {
   return shared === wanted.length ? "right" : shared > 0 ? "partly" : "wrong";
 }
 
-/** Every outside service as a stand-in, with handles for tests to script and read them. */
 /** A clock tests can move forward. */
 export class StandInClock {
   private t = Date.parse("2026-09-01T08:00:00Z");
@@ -109,6 +108,7 @@ export class StandInClock {
   }
 }
 
+/** Every outside service as a stand-in, with handles for tests to script and read them. */
 export function standInOutside(options: { teacherEmail?: string; guardTimeoutMs?: number } = {}) {
   const ai = new StandInAi();
   const email = new Outbox();

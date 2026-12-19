@@ -131,7 +131,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .sidebar li { flex: 0 0 auto; }
   .nav-item { white-space: nowrap; width: auto; }
-  .toolbar { justify-content: flex-start; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
   .login { padding: 1.5rem 0.75rem; }
@@ -226,6 +225,7 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--brand); margin-botto
 .stats .tile > .muted { align-self: start; }
 @media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .stats .tile { grid-template-rows: auto auto; } }
 .toolbar { justify-content: flex-end; align-items: end; margin-bottom: 1rem; }
+.toolbar.start { justify-content: flex-start; }
 progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--brand) 15%, var(--surface)); }
 progress::-webkit-progress-bar { background: color-mix(in srgb, var(--brand) 15%, var(--surface)); border-radius: 999px; }
 progress::-webkit-progress-value { background: var(--brand); border-radius: 999px; }
