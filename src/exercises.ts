@@ -104,8 +104,10 @@ const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, point
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
-/** The parts of a visualization-based Attempt, or undefined when the click or an answer asked for is missing. */
-function scoreVisualization(e: Content, answer: { click?: { x: number; y: number }; answers?: (string | undefined)[] }) {
+/** The types scored by a click and/or the questions beside them, not by settings of their own. */
+const scoredByQuestionsBeside = (type: ExerciseType) => type === "visualization" || type === "simulation";
+/** The parts of an Attempt at a Visualization or Simulation Exercise, or undefined when the click or an answer asked for is missing. */
+function scoreQuestionsBeside(e: Content, answer: { click?: { x: number; y: number }; answers?: (string | undefined)[] }) {
   const parts: Part[] = [];
   const given: Record<string, unknown> = {};
   if (e.area) {
@@ -181,14 +183,26 @@ export function simulationInput(raw: Record<string, unknown>): ExerciseInput {
   const questions = questionsInput(raw.questions);
   if (!questions) return { ok: false, error: "errQuestionIncomplete" };
   if (!questions.length) return { ok: false, error: "errNeedQuestion" };
-  const points = Number.parseInt(str(raw.points) || "1", 10);
   return {
     ok: true,
     value: {
-      title, type: "simulation", instructions: str(raw.instructions), prompt, points: Number.isFinite(points) && points > 0 ? points : 1,
-      correctFeedback: str(raw.correctFeedback), incorrectFeedback: str(raw.incorrectFeedback),
+      ...commonFields(raw, title, "simulation", prompt),
       options: [], settings: { simulation } satisfies { simulation: SimulationSettings }, modelAnswer: "", visualizationId: null, area: null, questions, rotate: false,
     },
+  };
+}
+
+/** The fields every Exercise has, whatever its type: points default to 1 and are never below it. */
+function commonFields(raw: Record<string, unknown>, title: string, type: ExerciseType, prompt: string) {
+  const points = Number.parseInt(str(raw.points) || "1", 10);
+  return {
+    title,
+    type,
+    instructions: str(raw.instructions),
+    prompt,
+    points: Number.isFinite(points) && points > 0 ? points : 1,
+    correctFeedback: str(raw.correctFeedback),
+    incorrectFeedback: str(raw.incorrectFeedback),
   };
 }
 
@@ -210,16 +224,7 @@ function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseIn
   if (!BUILT_TYPES.includes(type)) return { ok: false, error: "errTypeNotBuilt" };
   const prompt = str(raw.prompt);
   if (!prompt) return { ok: false, error: "errNeedPrompt" };
-  const points = Number.parseInt(str(raw.points) || "1", 10);
-  const common = {
-    title,
-    type,
-    instructions: str(raw.instructions),
-    prompt,
-    points: Number.isFinite(points) && points > 0 ? points : 1,
-    correctFeedback: str(raw.correctFeedback),
-    incorrectFeedback: str(raw.incorrectFeedback),
-  };
+  const common = commonFields(raw, title, type, prompt);
   if (type === "visualization") {
     const visualizationId = str(raw.visualization);
     if (!ID.test(visualizationId) || !kind) return { ok: false, error: "errNeedVisualization" };
@@ -291,9 +296,9 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const option = typeof chosen === "number" ? e.options[chosen] : undefined;
       return option ? [{ label: e.prompt, correct: option.correct }] : "no-answer";
     }
-    if (e.type === "visualization" || e.type === "simulation") {
+    if (scoredByQuestionsBeside(e.type)) {
       const a = answers as { click?: { x: number; y: number }; answers?: unknown[] };
-      return scoreVisualization(e, { click: a.click, answers: (a.answers ?? []).map(String) })?.parts ?? "no-answer";
+      return scoreQuestionsBeside(e, { click: a.click, answers: (a.answers ?? []).map(String) })?.parts ?? "no-answer";
     }
     return scoreParts(e.id, e.type, e.settings ?? {}, answers as Record<string, string>);
   };
@@ -502,8 +507,8 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const reasoning = str(answer.reasoning);
       if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
       let given: AttemptRow["answers"];
-      if (e.type === "visualization" || e.type === "simulation") {
-        const scored = scoreVisualization(e, answer);
+      if (scoredByQuestionsBeside(e.type)) {
+        const scored = scoreQuestionsBeside(e, answer);
         if (!scored) return "no-answer";
         const score = share(scored.parts);
         await storeAttempt({ personId, exerciseId: id, answers: scored.given, score, parts: scored.parts, reasoning, awaiting: false, aiMarked: false });

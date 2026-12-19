@@ -113,5 +113,5 @@ export function simulationDocument(s: SimulationSettings): string {
     else if (worker) { worker.terminate(); worker = null; }
   }, ${HEARTBEAT_MS});
 })();`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:#FFFFFF}canvas{display:block;width:100%;height:auto}</style></head><body><canvas id="stage" width="${CANVAS.width}" height="${CANVAS.height}"></canvas><script>${boot}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:transparent}canvas{display:block;width:100%;height:auto}</style></head><body><canvas id="stage" width="${CANVAS.width}" height="${CANVAS.height}"></canvas><script>${boot}</script></body></html>`;
 }

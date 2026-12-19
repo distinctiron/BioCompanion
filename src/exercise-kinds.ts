@@ -89,7 +89,7 @@ export function shuffled(id: string, n: number): number[] {
 type Parts = { label: string; correct: boolean }[] | "no-answer";
 
 /** What each type does with its settings: read them from the form, hide the key from a Student, score the answers. */
-type Kind = { parse: (f: Fields) => Parsed; forStudent: (id: string, s: Settings) => StudentSettings; score: (id: string, s: Settings, a: Record<string, string>) => Parts };
+type Kind = { parse?: (f: Fields) => Parsed; forStudent: (id: string, s: Settings) => StudentSettings; score?: (id: string, s: Settings, a: Record<string, string>) => Parts };
 
 /** Each part right or wrong from the Student's answers; "no-answer" when nothing was answered. */
 const scoreQuickCheck = (_id: string, s: Settings, a: Record<string, string>): Parts => {
@@ -128,15 +128,15 @@ const KINDS: Partial<Record<ExerciseType, Kind>> = {
   "quick-check": { parse: parseQuickCheck, forStudent: quickCheckForStudent, score: scoreQuickCheck },
   ordering: { parse: parseOrdering, forStudent: orderingForStudent, score: scoreOrdering },
   "label-diagram": { parse: parseLabelDiagram, forStudent: labelDiagramForStudent, score: scoreLabelDiagram },
-  // Not made in the exercise editor (see simulationInput); scored through the questions beside it, not here.
-  simulation: { parse: () => ({ ok: false, error: "errTypeNotBuilt" }), forStudent: simulationForStudent, score: () => "no-answer" },
+  // No parse or score: a Simulation is not made in the exercise editor (see simulationInput) and is scored by the questions beside it (see scoredByQuestionsBeside).
+  simulation: { forStudent: simulationForStudent },
 };
 
 /** The type's settings from the raw form fields; why not, as a label name. */
-export const parseSettings = (type: ExerciseType, f: Fields): Parsed => KINDS[type]?.parse(f) ?? { ok: true, settings: {} };
+export const parseSettings = (type: ExerciseType, f: Fields): Parsed => KINDS[type]?.parse?.(f) ?? { ok: true, settings: {} };
 export const forStudent = (id: string, type: ExerciseType, s: Settings): StudentSettings => KINDS[type]?.forStudent(id, s) ?? {};
 /** Each part right or wrong from the Student's answers; "no-answer" when nothing was answered. */
-export const scoreParts = (id: string, type: ExerciseType, s: Settings, a: Record<string, string>): Parts => KINDS[type]?.score(id, s, a) ?? "no-answer";
+export const scoreParts = (id: string, type: ExerciseType, s: Settings, a: Record<string, string>): Parts => KINDS[type]?.score?.(id, s, a) ?? "no-answer";
 
 /** The settings as the form's fields again, to fill the editor in (the inverse of parseSettings). */
 export function formFields(s: Settings): Fields {

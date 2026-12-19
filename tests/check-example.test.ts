@@ -9,6 +9,8 @@ const SUBJECT = "00000000-0000-4000-8000-000000000004";
 const LESSON = "00000000-0000-4000-8000-00000000000b";
 const VISUALIZATION = "00000000-0000-4000-8000-000000001000";
 const EXERCISE = "00000000-0000-4000-8000-000000001001";
+// "Trace the transport path", the seeded Simulation Exercise in Membranes (after "Find the channel", an Ordering and a label-the-diagram).
+const SIMULATION = "00000000-0000-4000-8000-000000001007";
 
 describe("check: a catalog route's placeholders stand for the seeded example", () => {
   it("in check mode each page's address with its placeholders left in is the seeded example's address", () => {
@@ -23,6 +25,13 @@ describe("check: a catalog route's placeholders stand for the seeded example", (
 
   it("a placeholder is known as a browser sends it too, with its brackets encoded", () => {
     expect(exampleAddress("/catalog/%5Bid%5D/exercises/%5BexerciseId%5D", true)).toBe(`/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+  });
+
+  it("the seeded Simulation Exercises have placeholders and fixed ids too, and a placeholder written in angle brackets is understood by where it stands", () => {
+    expect(exampleAddress("/catalog/[id]/exercises/[simulationId]", true)).toBe(`/catalog/${SUBJECT}/exercises/${SIMULATION}`);
+    expect(exampleAddress("/catalog/<id>/exercises/<id>", true)).toBe(`/catalog/${SUBJECT}/exercises/${SIMULATION}`);
+    expect(exampleAddress("/catalog/%3Cid%3E/exercises/%3CsimulationId%3E", true)).toBe(`/catalog/${SUBJECT}/exercises/${SIMULATION}`);
+    expect(exampleAddress("/catalog/<id>/lessons/<id>", true)).toBe(`/catalog/${SUBJECT}/lessons/${LESSON}`);
   });
 
   it("in check mode a real id is left as it is, beside a placeholder too", () => {
