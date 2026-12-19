@@ -128,7 +128,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .appbar { padding: 0 0.75rem; }
   .brand span { font-size: 1rem; }
   .sidebar { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; }
-  .sidebar ul { display: flex; overflow-x: auto; gap: 0.25rem; }
+  /* Wrap, not scroll sideways: every entry, Sign out included, stays in sight on a phone. */
+  .sidebar ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .sidebar li { flex: 0 0 auto; }
+  .sidebar .nav-item { width: auto; padding: 0.45rem 0.65rem; }
   .nav-item { white-space: nowrap; }
   .assistant-launcher { left: 0.75rem; right: 0.75rem; width: auto; }
   .content { margin-left: 0; padding: 1.25rem 1rem 5rem; }
