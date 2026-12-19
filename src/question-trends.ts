@@ -12,14 +12,15 @@ const MAX_THEME = 30;
 const STOP = new Set(
   ("what which where when whom whose that this these those with from have does their there about into than then them they will would could should "
     + "your yours also just very much many some more most only other like need explain tell mean means how why who "
-    + "hvad hvor hvordan hvorfor hvem hvilken hvilke hvis kan skal det den de er har har jeg mig dig ikke noget nogle forklar fra med som til om og").split(" "),
+    + "hvad hvor hvordan hvorfor hvem hvilken hvilke hvis kan skal det den de er har jeg mig dig ikke noget nogle forklar fra med som til om og").split(" "),
 );
 
 export type Coverage = "covered" | "partly" | "gap";
 /** One Question as asked, with how often, and where from. Never who asked it. */
-export type TrendQuestion = { text: string; count: number; subject: string | null; lesson: string | null; theme: string };
+export type TrendQuestion = { text: string; count: number; subject: string | null; lesson: string | null; theme: string | null };
 /** A group of related Questions in one Subject: the theme, how many were asked, and whether a Published Lesson covers it. */
-export type Theme = { theme: string; subject: string | null; subjectId: string | null; count: number; coverage: Coverage; questions: string[] };
+/** `theme` is null for Questions with no word to name a theme. */
+export type Theme = { theme: string | null; subject: string | null; subjectId: string | null; count: number; coverage: Coverage; questions: string[] };
 export type Trends = {
   total: number;
   questions: TrendQuestion[];
@@ -52,10 +53,10 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
         await db.query<Row>(
           `SELECT m.content, c.page_subject, c.page_kind, c.page_title
            FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1)`,
-          [since],
+           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1) AND ($2::text IS NULL OR c.page_subject = $2)`,
+          [since, wanted?.title ?? null],
         )
-      ).filter((r) => !wanted || r.page_subject === wanted.title);
+      );
 
       // How often each distinct text was asked from each place.
       const asked = new Map<string, { text: string; count: number; subject: string | null; lesson: string | null }>();
@@ -71,7 +72,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
       for (const q of asked.values()) for (const w of new Set(words(q.text))) frequency.set(`${q.subject}\u0000${w}`, (frequency.get(`${q.subject}\u0000${w}`) ?? 0) + q.count);
       const themeOf = (q: { text: string; subject: string | null }) => {
         const best = [...new Set(words(q.text))].sort((a, b) => (frequency.get(`${q.subject}\u0000${b}`) ?? 0) - (frequency.get(`${q.subject}\u0000${a}`) ?? 0) || b.length - a.length || a.localeCompare(b))[0];
-        return best ? titled(best.slice(0, MAX_THEME)) : "Other";
+        return best ? titled(best.slice(0, MAX_THEME)) : null;
       };
       const questions = [...asked.values()].map((q) => ({ ...q, theme: themeOf(q) })).sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
 
@@ -79,10 +80,10 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
         `SELECT l.published_title AS title, l.published_body AS body, s.title AS subject FROM lessons l
          JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id WHERE l.status = 'published' AND s.status = 'published'`,
       );
-      const coverage = (theme: string, subject: string | null): Coverage => {
+      const coverage = (theme: string | null, subject: string | null): Coverage => {
+        if (theme === null) return "gap";
         const stem = theme.toLowerCase().slice(0, 6);
         const own = published.filter((l) => l.subject === subject);
-        if (theme === "Other") return "gap";
         if (own.some((l) => l.title.toLowerCase().includes(stem))) return "covered";
         return own.some((l) => l.body.toLowerCase().includes(stem)) ? "partly" : "gap";
       };
@@ -99,7 +100,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
       return {
         total: rows.length,
         questions,
-        themes: [...themes.values()].sort((a, b) => b.count - a.count || a.theme.localeCompare(b.theme)),
+        themes: [...themes.values()].sort((a, b) => b.count - a.count || (a.theme ?? "").localeCompare(b.theme ?? "")),
         bySubject: [...bySubject].map(([subject, count]) => ({ subject, subjectId: idOf(subject), count })).sort((a, b) => b.count - a.count),
       };
     },

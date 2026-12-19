@@ -73,6 +73,6 @@ describe("question trends", () => {
   it("keeps a theme short even when a question holds one enormous word", async () => {
     const { db, cells, ana } = await setup();
     await ask(db, ana.id, `Why is ${"x".repeat(500)} so odd?`, `/catalog/${cells.id}`);
-    expect((await questionTrends(db).trends({})).themes[0].theme.length).toBeLessThanOrEqual(30);
+    expect((await questionTrends(db).trends({})).themes[0].theme!.length).toBeLessThanOrEqual(30);
   });
 });

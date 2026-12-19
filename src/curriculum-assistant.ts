@@ -34,7 +34,7 @@ function summary(trends: Trends): string {
   if (trends.themes.length === 0) return "No questions have been asked yet.";
   return trends.themes
     .slice(0, 12)
-    .map((t) => `Subject: ${t.subject ?? "none"}; theme: ${t.theme}; ${t.count} questions; ${t.coverage === "gap" ? "no lesson covers it" : t.coverage === "partly" ? "partly covered" : "covered"}\n${quoted(t.questions.slice(0, 8))}`)
+    .map((t) => `Subject: ${t.subject ?? "none"}; theme: ${t.theme ?? "other"}; ${t.count} questions; ${t.coverage === "gap" ? "no lesson covers it" : t.coverage === "partly" ? "partly covered" : "covered"}\n${quoted(t.questions.slice(0, 8))}`)
     .join("\n\n");
 }
 
@@ -67,12 +67,8 @@ export function curriculumAssistant(db: Database, ai: Ai, now: () => Date = () =
       const group = trends?.themes.find((t) => t.theme === theme);
       if (!subject || !trends || !group) return { status: "no-questions" };
       const modules = await catalog(db).modules(subject.id);
-      const from = await db.query<{ module_id: string }>(
-        `SELECT l.module_id FROM lessons l JOIN modules m ON m.id = l.module_id
-         WHERE m.subject_id = $1 AND l.status = 'published' AND l.published_title = ANY($2) LIMIT 1`,
-        [subject.id, trends.questions.filter((q) => q.theme === theme && q.lesson).map((q) => q.lesson)],
-      );
-      const moduleId = from[0]?.module_id ?? modules[0]?.id;
+      const from = await lessons(db).moduleOfPublished(subject.id, trends.questions.filter((q) => q.theme === theme && q.lesson).map((q) => q.lesson!));
+      const moduleId = from ?? modules[0]?.id;
       if (!moduleId) return { status: "no-module" };
       const outcome = await ai.ask({
         use: "curriculum",
@@ -83,9 +79,8 @@ export function curriculumAssistant(db: Database, ai: Ai, now: () => Date = () =
         }),
       });
       if (outcome.status !== "answered") return outcome;
-      const lesson = await lessons(db).add(moduleId, { title: theme, body: outcome.text });
+      const lesson = await lessons(db).add(moduleId, { title: theme, body: outcome.text }, { draftedByAssistant: true });
       if (!lesson) return { status: "no-module" };
-      await db.query("UPDATE lessons SET drafted_by_assistant = true WHERE id = $1", [lesson.id]);
       return { status: "drafted", subjectId: subject.id, lessonId: lesson.id };
     },
   };

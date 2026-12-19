@@ -223,6 +223,7 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--brand); margin-botto
 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stats .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; grid-template-rows: 2.6rem auto; align-content: stretch; }
 .stats .tile > .muted { align-self: start; }
+.stats { gap: 1rem; }
 @media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .stats .tile { grid-template-rows: auto auto; } }
 .toolbar { justify-content: flex-end; align-items: end; margin-bottom: 1rem; }
 .toolbar.start { justify-content: flex-start; }
@@ -441,3 +442,8 @@ section.question > .question-actions { justify-content: flex-end; }
 }
 .stats .tile { min-width: 0; }
 .stats .tile .stat, .bar-row > span, .row-item > span { overflow-wrap: anywhere; min-width: 0; }
+
+/* Question trends: comfortable touch targets for the draft buttons and badges. */
+.theme-row .btn, .theme-row .badge, .page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
+.theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; }
+@media (max-width: 600px) { .theme-row > form, .theme-row > form .btn { width: 100%; } }

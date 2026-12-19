@@ -38,16 +38,27 @@ export function lessons(db: Database) {
       return title ? { title, body: typeof p.body === "string" ? p.body : "" } : undefined;
     },
     /** Adds a Draft Lesson at the end of the Module; undefined when there is no such Module. */
-    async add(moduleId: string, p: { title: string; body: string }): Promise<Lesson | undefined> {
+    async add(moduleId: string, p: { title: string; body: string }, opts: { draftedByAssistant?: boolean } = {}): Promise<Lesson | undefined> {
       if (!ID.test(moduleId)) return undefined;
       return (
         await db.query<Lesson>(
-          `INSERT INTO lessons (id, module_id, title, body, position)
-           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1)
+          `INSERT INTO lessons (id, module_id, title, body, position, drafted_by_assistant)
+           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1), $5
            FROM modules m WHERE m.id = $2 RETURNING ${cols}`,
-          [newId(), moduleId, p.title.trim(), p.body],
+          [newId(), moduleId, p.title.trim(), p.body, opts.draftedByAssistant === true],
         )
       )[0];
+    },
+    /** The Module of the first Published Lesson of the Subject whose Published title is one of `titles`. */
+    async moduleOfPublished(subjectId: string, titles: string[]): Promise<string | undefined> {
+      if (!ID.test(subjectId) || titles.length === 0) return undefined;
+      return (
+        await db.query<{ module_id: string }>(
+          `SELECT l.module_id FROM lessons l JOIN modules m ON m.id = l.module_id
+           WHERE m.subject_id = $1 AND l.status = 'published' AND l.published_title = ANY($2) ORDER BY m.position, l.position LIMIT 1`,
+          [subjectId, titles],
+        )
+      )[0]?.module_id;
     },
     /**
      * Saves the working copy, and with publish, publishes it in the same statement. Without
