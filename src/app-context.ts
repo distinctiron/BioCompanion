@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { readSettings, inFactory, type Settings } from "./settings";
 import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
+import { seedMedia } from "./check/seed-media";
+import { media } from "./media";
 import { people, type Person, type Role } from "./people";
 import { SESSION_COOKIE, isHttps, openSession, sealSession, sessionCookieHeader } from "./session";
 
@@ -14,7 +16,9 @@ export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
     const settings = readSettings();
     const db = settings.checkMode ? await openCheckDatabase() : await openPostgres(settings.databaseUrl!);
-    return { settings, db, services: outsideServices(settings) };
+    const services = outsideServices(settings);
+    if (settings.checkMode) await seedMedia(db, services.media, settings.sessionSecret);
+    return { settings, db, services };
   })();
   globalCache.__bioApp.catch(() => (globalCache.__bioApp = undefined));
   return globalCache.__bioApp;
@@ -75,3 +79,9 @@ export async function signOutResponse(req: Request): Promise<Response> {
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });
+
+/** The Visualization library over this app's database and media store. */
+export async function library() {
+  const { db, services, settings } = await app();
+  return media(db, services.media, settings.sessionSecret);
+}

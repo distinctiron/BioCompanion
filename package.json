@@ -17,6 +17,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource/outfit": "^5.3.1",
+    "@google/model-viewer": "^4.4.0",
     "@vercel/blob": "^3.0.0",
     "ai": "^5.0.301",
     "next": "^16.5.3",

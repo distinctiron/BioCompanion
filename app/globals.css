@@ -166,3 +166,13 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .lesson-content { max-width: 46rem; }
 .prose { white-space: pre-wrap; line-height: 1.6; margin: 0 0 1rem; }
 @media (max-width: 600px) { .lesson-content { padding: 1rem; } .actions .btn { flex: 1 1 100%; } }
+
+/* Visualizations */
+.viz-stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0.75rem; margin-bottom: 1rem; }
+.viz-stage img, .viz-stage video { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; }
+.viz-stage model-viewer { display: block; width: 100%; height: min(70vh, 32rem); background: var(--bg); border-radius: 8px; }
+.embedded { margin: 0 0 1rem; }
+.embedded .viz-stage img, .embedded .viz-stage video { max-height: 22rem; }
+.embedded .viz-stage model-viewer { height: 18rem; }
+.search-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.search-row input { flex: 1 1 14rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.75rem; background: var(--surface); color: var(--text); }
