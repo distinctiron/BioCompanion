@@ -6,6 +6,8 @@ async function as(browser: Browser, role: string) {
   return page;
 }
 
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBgIApD5fRAAAAABJRU5ErkJggg==", "base64");
+
 /** Teacher: a Draft Subject with a Module, a Draft Lesson and a Draft multiple choice Exercise tied to the Lesson. */
 async function draftContent(teacher: Page, suffix: string) {
   const subject = `Mycology ${suffix}`;
@@ -30,6 +32,7 @@ async function draftContent(teacher: Page, suffix: string) {
   await teacher.getByRole("button", { name: "Save draft" }).click();
   await teacher.goto("/teacher/catalog");
   await teacher.getByRole("link", { name: new RegExp(subject) }).first().click();
+  await expect(teacher.getByRole("heading", { name: `Edit subject: ${subject}` })).toBeVisible();
   return subject;
 }
 
@@ -40,6 +43,13 @@ test("Preview content as a student (Teacher)", async ({ browser }) => {
   const before = await student.locator("main").innerText();
   // 1. Open a lesson or exercise, a draft included (page CatalogEditor)
   await draftContent(teacher, "A");
+  // Preview sits on each Lesson and Exercise, with its eye icon, not on the Subject list
+  await expect(teacher.getByRole("link", { name: "Preview lesson: Spores" }).locator("svg")).toHaveCount(1);
+  await expect(teacher.getByRole("link", { name: "Preview exercise: Spore check" }).locator("svg")).toHaveCount(1);
+  const list = await (await browser.newContext()).newPage();
+  await list.goto("/__check/sign-in?role=Teacher&next=/teacher/catalog");
+  await expect(list.getByRole("heading", { name: "Catalog", level: 1 })).toBeVisible();
+  await expect(list.getByRole("link", { name: /Preview/ })).toHaveCount(0);
   await expect(teacher.getByRole("form", { name: "Lesson: Spores" })).toContainText("Draft");
   // 2. Press Preview (page CatalogEditor)
   await teacher.getByRole("link", { name: "Preview lesson: Spores" }).click();
@@ -69,6 +79,8 @@ test("Preview content as a student (Teacher)", async ({ browser }) => {
   await teacher.getByLabel("Mitochondrion").check();
   await teacher.getByRole("button", { name: "Check answer" }).click();
   await expect(teacher.getByText("Score: 100%")).toBeVisible();
+  // Nothing counted: the Class progress page (ClassProgress) is not built yet (its own ticket), so the
+  // Student's own Progress page, which shows the same figures and attempts, stands in for it here.
   await student.goto("/progress");
   expect(await student.locator("main").innerText()).toBe(before);
   // the draft lesson is still a Draft, hidden from Students
@@ -85,8 +97,30 @@ test("A student cannot reach what is not theirs: drafts, previews and the teache
   const subjectId = teacher.url().split("/teacher/catalog/")[1];
   const lessonHref = await teacher.getByRole("link", { name: "Preview lesson: Spores" }).getAttribute("href");
   const exHref = await teacher.getByRole("link", { name: "Preview exercise: Spore check" }).getAttribute("href");
+  const moduleAction = await teacher.getByRole("form", { name: "Add lesson: Fungi" }).getAttribute("action");
+  const moduleId = moduleAction!.split("/modules/")[1].split("/")[0];
+  const exerciseId = exHref!.split("/exercises/")[1].split("?")[0];
+  // a picture placed only in the Draft lesson: unpublished media
+  await teacher.goto("/teacher/media");
+  await teacher.getByLabel("Title").fill("Spore picture B");
+  await teacher.locator('input[type="file"]').setInputFiles({ name: "spore.png", mimeType: "image/png", buffer: PIXEL });
+  await teacher.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(teacher.getByRole("status")).toContainText("Uploaded");
+  const vizId = (await teacher.getByRole("listitem").filter({ hasText: "Spore picture B" }).getAttribute("id"))!.replace("viz-", "");
+  await teacher.goto(`/teacher/catalog/${subjectId}`);
+  const embed = teacher.getByRole("form", { name: "Embed visualization: Spores" });
+  await embed.getByLabel("Visualization").selectOption({ label: "Spore picture B" });
+  await embed.getByRole("button", { name: "Embed visualization" }).click();
+  await expect(teacher.getByRole("list", { name: "Visualizations: Spores" })).toContainText("Spore picture B");
+  // the Teacher's Preview shows it, through a link the app made for the Teacher
+  await teacher.goto(lessonHref!);
+  await expect(teacher.getByRole("region", { name: "Visualization: Spore picture B" })).toBeVisible();
   const student = await as(browser, "Student");
   const api = student.request;
+  // the unpublished media file is 404 for a Student, by its page or its file, in preview mode or not
+  for (const href of [`/media/${vizId}`, `/catalog/${subjectId}/visualizations/${vizId}`, `/catalog/${subjectId}/visualizations/${vizId}?preview=1`]) {
+    expect((await api.get(href)).status(), href).toBe(404);
+  }
   // a draft lesson or exercise is 404 for a Student, in preview mode or not
   for (const href of [lessonHref!, lessonHref!.split("?")[0], exHref!, exHref!.split("?")[0], exHref!.replace("preview=1", "preview=1&choice=0")]) {
     expect((await api.get(href)).status(), href).toBe(404);
@@ -98,6 +132,21 @@ test("A student cannot reach what is not theirs: drafts, previews and the teache
   for (const url of [`/api/catalog/subjects/${subjectId}`, `/api/catalog/subjects/${subjectId}/publish`, `/api/catalog/subjects/${subjectId}/modules`, `/api/catalog/lessons/${lessonHref!.split("/lessons/")[1].split("?")[0]}`]) {
     expect((await api.post(url, { form, maxRedirects: 0 })).status(), url).toBe(403);
   }
+  // editing, publishing, unpublishing and deleting an Exercise or a Module is 403 for a Student too
+  for (const action of ["save", "publish", "unpublish", "delete"]) {
+    const url = `/api/catalog/exercises/${exerciseId}`;
+    expect((await api.post(url, { form: { ...form, action }, maxRedirects: 0 })).status(), `${url} ${action}`).toBe(403);
+  }
+  expect((await api.post("/api/catalog/exercises/new", { form: { ...form, module: moduleId }, maxRedirects: 0 })).status()).toBe(403);
+  for (const move of ["up", "down"]) {
+    expect((await api.post(`/api/catalog/modules/${moduleId}`, { form: { ...form, move }, maxRedirects: 0 })).status()).toBe(403);
+  }
+  expect((await api.post(`/api/catalog/modules/${moduleId}/lessons`, { form, maxRedirects: 0 })).status()).toBe(403);
+  expect((await api.delete(`/api/catalog/subjects/${subjectId}`)).status()).toBe(403);
+  // and none of it changed anything: the Teacher still sees the Draft exercise as it was
+  await teacher.goto(`/teacher/catalog/${subjectId}`);
+  await expect(teacher.getByRole("group", { name: "Exercises: Spores" })).toContainText("Spore check");
+  await expect(teacher.getByRole("group", { name: "Exercises: Spores" })).toContainText("Draft");
   // a Student's attempts need a Published exercise: a draft is 404
   expect((await api.post(`/api/exercises/${exHref!.split("/exercises/")[1].split("?")[0]}/attempts`, { form: { choice: "0" }, maxRedirects: 0 })).status()).toBe(404);
   // the Teacher's preview of an exercise is the Teacher's alone: anonymous goes to sign in

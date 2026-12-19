@@ -1,10 +1,10 @@
 import "server-only";
-import { app } from "../app-context";
+import { app, library } from "../app-context";
 import { lessons as lessonStore } from "../lessons";
 import { exercises as exerciseStore } from "../exercises";
 import { studentProgress } from "../progress";
 
-/** What the Lesson page shows: the Student's reading and progress, or the Teacher's Preview with its working-copy Exercises. */
+/** What the Lesson page shows: the Student's reading and progress, or the Teacher's Preview with its working-copy Exercises and Visualizations. */
 export async function lessonView(meId: string, preview: boolean, subjectId: string, lessonId: string) {
   const db = (await app()).db;
   const store = lessonStore(db);
@@ -13,7 +13,10 @@ export async function lessonView(meId: string, preview: boolean, subjectId: stri
   const { subject, lesson } = opened;
   const progress = preview ? undefined : (await studentProgress(db, meId)).find((p) => p.subject.id === subjectId)?.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId);
   const previewExercises = preview ? (await exerciseStore(db).byModule(subjectId)).get(lesson.module_id)?.filter((e) => e.lesson_id === lessonId) ?? [] : [];
-  return { subject, lesson, progress, previewExercises };
+  // Preview shows the working copy's placed Visualizations, a Draft's too; a Student sees those of Published Lessons only.
+  const lib = await library();
+  const embedded = await Promise.all((await (preview ? lib.placed(lesson.id) : lib.forLesson(lesson.id))).map(async (v) => ({ v, url: (await lib.link(v.id)).url })));
+  return { subject, lesson, progress, previewExercises, embedded };
 }
 
 /** What the Exercise page shows. In Preview the working copy is scored on the spot from the answer in the address, saved nowhere. */

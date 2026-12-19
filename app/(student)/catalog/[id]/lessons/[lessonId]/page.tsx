@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { studentOrPreview } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { library } from "@/app-context";
 import { VisualizationView } from "@/ui/VisualizationView";
 import { textBlocks } from "@/lessons";
 import { lessonView } from "@/ui/preview-view";
@@ -16,9 +15,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const { id, lessonId } = await params;
   const opened = await lessonView(me.id, preview, id, lessonId);
   if (!opened) notFound();
-  const { subject, lesson, progress, previewExercises } = opened;
-  const lib = await library();
-  const embedded = await Promise.all((await lib.forLesson(lesson.id)).map(async (v) => ({ v, url: (await lib.link(v.id)).url })));
+  const { subject, lesson, progress, previewExercises, embedded } = opened;
   return (
     <Shell person={me} active={activeNav(preview)}>
       <Crumbs preview={preview} subject={{ id, title: subject.title }} t={t} trail={<span className="muted"> / {lesson.title}</span>} />

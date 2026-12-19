@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { previewHref } from "@/ui/preview";
+import { PreviewLink } from "@/ui/preview";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
@@ -21,7 +21,7 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
           {list.map((e) => (
             <li key={e.id} className="row-item cols">
               <Link className="link" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
-              <Link className="btn ghost small" href={previewHref(`/catalog/${subjectId}/exercises/${e.id}`, true)} aria-label={`${t.previewExercise}: ${e.title}`}>{t.preview}</Link>
+              <PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small />
               <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
               <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
             </li>
@@ -114,7 +114,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                 <div className="actions">
                   <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
                   <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
-                  <Link href={previewHref(`/catalog/${id}/lessons/${l.id}`, true)} className="btn ghost" aria-label={`${t.previewLesson}: ${l.title}`}>{t.preview}</Link>
+                  <PreviewLink path={`/catalog/${id}/lessons/${l.id}`} label={`${t.previewLesson}: ${l.title}`} t={t} />
                 </div>
               </form>
               <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
