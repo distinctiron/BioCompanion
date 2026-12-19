@@ -11,16 +11,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   const db = (await app()).db;
   const l = lessons(db);
-  const existing = await l.get(id);
-  if (!existing) return new Response("Not found", { status: 404 });
   const form = await req.formData();
   const input = l.input({ title: form.get("title"), body: form.get("body") });
   if (!input) return new Response("A lesson needs a title", { status: 400 });
-  await l.save(id, input);
-  if (form.get("action") === "publish") {
-    await l.publish(id);
-    revalidatePath("/catalog", "layout");
-  }
+  const publish = form.get("action") === "publish";
+  if (!(await l.save(id, input, { publish }))) return new Response("Not found", { status: 404 });
+  // Published catalog pages are cached; a publish refreshes them (architecture: "refreshed on publish").
+  if (publish) revalidatePath("/catalog", "layout");
   const subject = String(form.get("subject") ?? "");
   return seeOther(catalog(db).isId(subject) ? `/teacher/catalog/${subject}#lesson-${id}` : "/teacher/catalog");
 }

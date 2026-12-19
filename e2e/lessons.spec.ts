@@ -42,14 +42,27 @@ test("Browse the catalog, open a subject, and open a lesson (Student)", async ({
 });
 
 test("Build a subject: write a lesson, publish it, edit it; Students see edits only after Publish again", async ({ page, browser }) => {
+  // 1. Sign in (page Login)
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await page.goto("/__check/sign-in?role=Teacher");
+  // 2. Organize modules (page CatalogEditor)
   await page.getByLabel("Subject title").fill("Ecology");
   await page.getByRole("button", { name: "Create subject" }).click();
+  await page.getByLabel("Module name").fill("Habitats");
+  await page.getByRole("button", { name: "Add module" }).click();
   await page.getByLabel("Module name").fill("Food webs");
   await page.getByRole("button", { name: "Add module" }).click();
+  const modules = page.getByRole("list", { name: "Modules" }).getByRole("listitem");
+  await expect(modules).toHaveText([/1\. Habitats/, /2\. Food webs/]);
+  await page.getByRole("button", { name: "Move Food webs up" }).click();
+  await expect(modules).toHaveText([/1\. Food webs/, /2\. Habitats/]);
+  await expect(page.getByRole("region", { name: "Module 1: Food webs" })).toBeVisible();
+  // 3. Write the lesson text (page CatalogEditor)
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await page.getByRole("form", { name: "Add lesson: Food webs" }).getByLabel("Lesson title").fill("Producers");
-  await page.getByRole("button", { name: "Add lesson" }).click();
+  const addLesson = page.getByRole("form", { name: "Add lesson: Food webs" });
+  await addLesson.getByLabel("Lesson title").fill("Producers");
+  await addLesson.getByRole("button", { name: "Add lesson" }).click();
   const form = page.getByRole("form", { name: "Lesson: Producers" });
   await expect(form).toContainText("Draft");
   await form.getByLabel("Lesson text").fill("## Plants\nThey make sugar.\n\n<script>window.hacked=1</script><b>bold</b>");
@@ -58,9 +71,14 @@ test("Build a subject: write a lesson, publish it, edit it; Students see edits o
 
   const student = await as(browser, "Student");
   await student.getByRole("link", { name: "Open subject: Ecology" }).click();
+  // the Module order is as the Teacher set it
+  await expect(student.locator("details.module summary")).toHaveText(["Module 1: Food webs", "Module 2: Habitats"]);
   await student.locator("details", { hasText: "Food webs" }).locator("summary").click();
   await student.getByRole("link", { name: /Producers/ }).click();
+  // the Teacher's text as written: heading, paragraph, and markup shown as text
+  await expect(student.getByRole("heading", { name: "Producers", level: 1 })).toBeVisible();
   await expect(student.getByRole("heading", { name: "Plants" })).toBeVisible();
+  await expect(student.getByText("They make sugar.", { exact: true })).toBeVisible();
   await expect(student.getByText("<b>bold</b>", { exact: false })).toBeVisible(); // shown as text, not HTML
   expect(await student.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
   const url = student.url();

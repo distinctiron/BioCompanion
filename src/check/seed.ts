@@ -21,9 +21,9 @@ export async function seed(db: Database): Promise<void> {
   for (const [name, summary] of [["Cell structure", "Organelles and their roles"], ["Membranes", "Transport and diffusion"], ["Respiration", "ATP and the mitochondrion"]]) {
     cellModules.push(await c.addModule(cell.id, { name, summary }));
   }
-  const organelles = await l.add(cellModules[0].id, { title: "Organelles", body: "## What are organelles?\nOrganelles are the small working parts of a cell.\n\nThe nucleus holds the DNA." });
+  const organelles = (await l.add(cellModules[0].id, { title: "Organelles", body: "## What are organelles?\nOrganelles are the small working parts of a cell.\n\nThe nucleus holds the DNA." }))!;
   await l.publish(organelles.id);
-  const diffusion = await l.add(cellModules[1].id, { title: "Diffusion", body: "## What is diffusion?\nParticles spread from a crowded side to a sparse side.\n\n## Factors that affect the rate\nTemperature and the concentration gradient." });
+  const diffusion = (await l.add(cellModules[1].id, { title: "Diffusion", body: "## What is diffusion?\nParticles spread from a crowded side to a sparse side.\n\n## Factors that affect the rate\nTemperature and the concentration gradient." }))!;
   await l.publish(diffusion.id);
   await l.add(cellModules[1].id, { title: "Osmosis (unfinished)", body: "Still being written." });
   await c.publish(cell.id);
@@ -32,7 +32,7 @@ export async function seed(db: Database): Promise<void> {
   await c.publish(genetics.id);
   const hidden = await c.createSubject({ title: "Hidden draft", level: "A-Level biology" });
   const hiddenModule = await c.addModule(hidden.id, { name: "Secret module", summary: "" });
-  await l.publish((await l.add(hiddenModule.id, { title: "Secret lesson", body: "Not for students yet." })).id);
+  await l.publish((await l.add(hiddenModule.id, { title: "Secret lesson", body: "Not for students yet." }))!.id);
   // The one Class, so InviteStudents has a Join code and an Invite link to show.
   await classes(db).create({ name: "Biology 2.g", level: "2.g" });
 }

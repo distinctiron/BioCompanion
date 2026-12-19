@@ -16,7 +16,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const subject = await c.subject(id);
   if (!subject) notFound();
   const modules = await c.modules(id);
-  const allLessons = await lessonStore((await app()).db).ofSubject(id);
+  const lessonsOf = await lessonStore((await app()).db).byModule(id);
   const history = await c.publishHistory(id);
   const published = subject.status === "published";
   return (
@@ -60,11 +60,11 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
           <div><button type="submit" className="btn ghost">{t.addModule}</button></div>
         </form>
       </section>
-      {modules.map((m, i) => (
+      {modules.map((m, i) => ({ m, i, ls: lessonsOf.get(m.id) ?? [] })).map(({ m, i, ls }) => (
         <section key={m.id} className="panel" aria-label={`${t.module} ${i + 1}: ${m.name}`}>
           <h2>{t.module} {i + 1}: {m.name} · {t.lessons}</h2>
-          {allLessons.filter((l) => l.module_id === m.id).length === 0 && <p className="muted">{t.noLessons}</p>}
-          {allLessons.filter((l) => l.module_id === m.id).map((l) => (
+          {ls.length === 0 && <p className="muted">{t.noLessons}</p>}
+          {ls.map((l) => (
             <form key={l.id} id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
               <input type="hidden" name="subject" value={id} />
               <div className="page-head">
