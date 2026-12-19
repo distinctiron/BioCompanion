@@ -89,12 +89,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 2rem; }
 .form { display: grid; gap: 1rem; }
 .field { display: grid; gap: 0.3rem; font-weight: 500; }
-.field input {
+.field input, .field textarea {
   font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 0.6rem 0.75rem;
 }
-.field input::placeholder { color: var(--muted); }
-.field input:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+.field input::placeholder, .field textarea::placeholder { color: var(--muted); }
+.field input:focus, .field textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
 .check { display: flex; align-items: center; gap: 0.5rem; }
 .check input { accent-color: var(--brand); width: 1rem; height: 1rem; }
 .alert { border-radius: var(--radius); padding: 0.85rem 1rem; border: 1px solid var(--line); }
@@ -102,6 +102,18 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .alert.info { background: var(--tint-brand); border-color: color-mix(in srgb, var(--brand) 25%, transparent); }
 .alert.warning, .alert.error { background: var(--tint-accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .alert.error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+
+/* Class setup and invites */
+.stack { display: grid; gap: 1.25rem; max-width: 720px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.row.right { justify-content: flex-end; }
+.row .grow { flex: 1 1 14rem; }
+.code { font-family: var(--font-heading); font-size: 2rem; font-weight: 600; letter-spacing: 0.12em; margin: 0; overflow-wrap: anywhere; }
+.badge { background: var(--tint-brand); color: var(--brand); border-radius: 999px; padding: 0.15rem 0.7rem; font-weight: 500; }
+.card h2 { font-size: 1.2rem; }
+.card > p { margin: 0.5rem 0 0; }
+.field textarea { min-height: 6rem; }
+.field input[type="date"] { max-width: 14rem; }
 
 /* Login */
 .login { display: grid; place-items: start center; padding: 3rem 1rem; }

@@ -1,6 +1,7 @@
 import type { Database } from "../db/database";
 import { people } from "../people";
 import { catalog } from "../catalog";
+import { classes } from "../class";
 
 /**
  * The data check mode starts with: one person for each role (the first of each role is
@@ -22,4 +23,6 @@ export async function seed(db: Database): Promise<void> {
   await c.addModule(genetics.id, { name: "DNA", summary: "Structure of DNA" });
   await c.publish(genetics.id);
   await c.createSubject({ title: "Hidden draft", level: "A-Level biology" });
+  // The one Class, so InviteStudents has a Join code and an Invite link to show.
+  await classes(db).create({ name: "Biology 2.g", level: "2.g" });
 }
