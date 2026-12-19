@@ -93,7 +93,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
           </fieldset>
         )}
         {exercise.labels && (pictureUrl && picture
-          ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} />
+          ? <LabelBoard url={pictureUrl} title={picture.title} labels={exercise.labels} hint={t.dragHint} listLabel={t.labelsList} placedText={t.labelPlaced} notPlacedText={t.labelNotPlaced} />
           : <p role="alert" className="alert warning">{t.imageGone}</p>)}
         {choose && <p role="alert" className="alert warning">{t.chooseAnAnswer}</p>}
         <label className="field">{t.explainReasoning}<textarea name="reasoning" /></label>

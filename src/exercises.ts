@@ -130,8 +130,8 @@ export function exercises(db: Database) {
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
       return (
         await db.query<Exercise>(
-          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, correct_feedback, incorrect_feedback)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $12::jsonb, $10, $11) RETURNING ${COLS}`,
+          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, settings)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb) RETURNING ${COLS}`,
           [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings)],
         )
       )[0];

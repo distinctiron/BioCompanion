@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { exerciseInput, exercises, type ExerciseError } from "@/exercises";
+import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
@@ -13,15 +14,11 @@ const keep = (form: FormData) => {
   const one = (k: string) => text(form.get(k));
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
-    correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), raw: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
+    correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
   }));
 };
 /** Every field of the form but the few the editor handles itself, in order, for the type settings. */
-function fields(form: FormData): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const [k, v] of form.entries()) if (typeof v === "string" && !["subject", "action", "module", "lesson"].includes(k)) (out[k] ??= []).push(v);
-  return out;
-}
+const fields = (form: FormData) => stringEntries(form, ["subject", "action", "module", "lesson"]);
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v : ""; }
 
 /**

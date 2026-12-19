@@ -7,7 +7,7 @@ type Pos = { x: number; y: number } | null;
  * The Student's "label the diagram": drag each label from the list onto the picture. Where each
  * one was dropped goes to the server as hidden fields (x0, y0, …); the spots are not here to be read.
  */
-export function LabelBoard({ url, title, labels, hint, placedText, notPlacedText }: { url: string; title: string; labels: string[]; hint: string; placedText: string; notPlacedText: string }) {
+export function LabelBoard({ url, title, labels, hint, listLabel, placedText, notPlacedText }: { url: string; title: string; labels: string[]; hint: string; listLabel: string; placedText: string; notPlacedText: string }) {
   const [pos, setPos] = useState<Pos[]>(labels.map(() => null));
   const [drag, setDrag] = useState<{ i: number; at: { x: number; y: number } } | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -41,7 +41,7 @@ export function LabelBoard({ url, title, labels, hint, placedText, notPlacedText
         })}
         {drag && <span className="chip placed" aria-hidden="true" style={{ left: `${drag.at.x * 100}%`, top: `${drag.at.y * 100}%`, pointerEvents: "none" }}>{labels[drag.i]}</span>}
       </div></div>
-      <ul className="chips" aria-label="Labels">
+      <ul className="chips" aria-label={listLabel}>
         {labels.map((l, i) => (
           <li key={i}>
             {pos[i] ? <span className="muted">{l} · {placedText}</span> : (

@@ -6,14 +6,14 @@ import { labels } from "../i18n/server";
 import { app } from "../app-context";
 import { catalog } from "../catalog";
 import { lessons as lessonStore } from "../lessons";
-import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError } from "../exercises";
+import { BUILT_TYPES, EXERCISE_TYPES, TYPE_LABEL_KEY, exercises, type Exercise, type ExerciseError, type ExerciseType } from "../exercises";
 import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } from "../exercise-kinds";
 import { LabelSpots } from "./LabelSpots";
 
 const SLOTS = 4;
-type Typed = { title: string; type: string; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; raw?: Fields };
+type Typed = { title: string; type: ExerciseType; instructions: string; prompt: string; points: string; correct: string; correctFeedback: string; incorrectFeedback: string; options: string[]; typeFields?: Fields };
 async function typedValues(): Promise<Typed | undefined> {
   const raw = (await cookies()).get("exercise-draft")?.value;
   try {
@@ -52,7 +52,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
   const locked = !!saved; // what it is tied to is chosen once, when it is made
   const type = typed?.type ?? saved?.type ?? "multiple-choice";
   // The type's own fields: what the Teacher typed when a save was refused, else what is saved.
-  const f: Fields = typed?.raw ?? formFields(saved?.settings ?? {});
+  const f: Fields = typed?.typeFields ?? formFields(saved?.settings ?? {});
   const fv = (name: string, i = 0) => f[name]?.[i] ?? "";
   const lib = await library();
   const images = await Promise.all((await lib.library()).filter((v) => v.kind === "image").map(async (v) => ({ id: v.id, title: v.title, url: (await lib.link(v.id)).url })));
