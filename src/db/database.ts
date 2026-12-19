@@ -49,12 +49,12 @@ export async function openCheckDatabase(opts: { seed?: boolean } = {}): Promise<
 const fixedIds = new AsyncLocalStorage<{ next: number }>();
 
 /**
- * Runs `fn` with every id it makes taken from a fixed sequence, the same on every run.
+ * Runs `fn` with every id it makes taken from a fixed sequence starting at `from`, the same on every run.
  * Check mode seeds with it: on a preview each server instance starts its own check database,
  * and a session or link made on one must name the same seeded person or Subject on the next.
  */
-export function withFixedIds<T>(fn: () => Promise<T>): Promise<T> {
-  return fixedIds.run({ next: 1 }, fn);
+export function withFixedIds<T>(fn: () => Promise<T>, from = 1): Promise<T> {
+  return fixedIds.run({ next: from }, fn);
 }
 
 /** A new id: random, or the next of the fixed sequence inside withFixedIds. */

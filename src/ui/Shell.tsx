@@ -20,8 +20,12 @@ const TEACHER_MENU: NavItem[] = [
   { key: "questionQueue", href: "/teacher/questions" },
   { key: "classSetup", href: "/teacher/class" },
   { key: "inviteStudents", href: "/teacher/class/invite" },
+  { key: "classRoster", href: "/teacher/roster" },
   { key: "classProgress", href: "/teacher/progress" },
   { key: "flaggedAnswers", href: "/teacher/flagged" },
+  // Provisional: spec/app.ui sketches no Passkeys page and no such entry. The open question is in
+  // the Comments of .scratch/biology-companion/issues/03-teacher-signs-in-with-a-passkey.md.
+  { key: "passkeys", href: "/teacher/passkeys" },
 ];
 
 /**

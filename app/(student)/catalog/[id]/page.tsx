@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { app } from "@/app-context";
+import { kindLabels } from "@/i18n/labels";
+import { app, library } from "@/app-context";
 import { studentProgress } from "@/progress";
 import { TYPE_LABEL_KEY } from "@/exercises";
 
@@ -15,6 +16,8 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
   const view = (await studentProgress((await app()).db, me.id)).find((p) => p.subject.id === id);
   if (!view) notFound();
   const { subject, modules } = view;
+  const visualizations = await (await library()).forSubject(id);
+  const kind = kindLabels(t);
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">
@@ -56,6 +59,17 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
               ))}
             </ul>
           </details>
+        ))}
+      </div>
+      <h2>{t.visualizations}</h2>
+      {visualizations.length === 0 && <p className="muted">{t.noVisualizationsInSubject}</p>}
+      <div className="grid">
+        {visualizations.map((v) => (
+          <div key={v.id} className="card tile">
+            <strong>{v.title}</strong>
+            <span className="badge info">{kind[v.kind]}</span>
+            <Link href={`/catalog/${id}/visualizations/${v.id}`} className="btn primary" aria-label={`${t.viewVisualization}: ${v.title}`}>{t.viewVisualization}</Link>
+          </div>
         ))}
       </div>
     </Shell>

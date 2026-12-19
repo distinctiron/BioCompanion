@@ -47,7 +47,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
               <li key={i} className="row-item">
                 <span>{p.label}</span>
                 <span className="spacer" />
-                <span className={`badge ${p.correct ? "ok" : "warn"}`}>{p.correct ? `✓ ${t.right}` : `✗ ${t.wrong}`}</span>
+                <span className={`badge ${p.correct ? "ok" : "warn"}`}>{p.correct ? `✓ ${t.right}` : `✗ ${t.incorrect}`}</span>
               </li>
             ))}
           </ul>

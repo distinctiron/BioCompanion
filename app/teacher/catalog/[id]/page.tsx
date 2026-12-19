@@ -4,7 +4,7 @@ import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import type { Labels } from "@/i18n/labels";
-import { app } from "@/app-context";
+import { app, library } from "@/app-context";
 import { catalog } from "@/catalog";
 import { lessons as lessonStore } from "@/lessons";
 import { formatDateTime } from "@/i18n/format";
@@ -41,6 +41,9 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   if (!subject) notFound();
   const modules = await c.modules(id);
   const lessonsOf = await lessonStore((await app()).db).byModule(id);
+  const lib = await library();
+  const everything = await lib.library();
+  const placed = await lib.placedForSubject(id);
   const history = await c.publishHistory(id);
   const x = exerciseStore((await app()).db);
   const exercisesOf = await x.byModule(id);
@@ -95,26 +98,57 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
           {ls.length === 0 && <p className="muted">{t.noLessons}</p>}
           {ls.map((l) => (
             <div key={l.id} className="lesson-block">
-            <form id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
-              <input type="hidden" name="subject" value={id} />
-              <div className="page-head">
-                <h3>{l.title}</h3>
-                <span className="spacer" />
-                <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
+              <form id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
+                <input type="hidden" name="subject" value={id} />
+                <div className="page-head">
+                  <h3>{l.title}</h3>
+                  <span className="spacer" />
+                  <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
+                </div>
+                <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
+                <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
+                <p className="muted">{t.lessonTextHint}</p>
+                {l.status === "published" && <p className="muted">{t.lessonDraftNote}</p>}
+                <div className="actions">
+                  <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
+                  <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
+                </div>
+              </form>
+              <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
+                <h4>{t.visualizations}</h4>
+                {(placed.get(l.id) ?? []).length === 0 && <p className="muted">{t.noPlacedVisualizations}</p>}
+                <ul className="rows" aria-label={`${t.visualizations}: ${l.title}`}>
+                  {(placed.get(l.id) ?? []).map((v, n, all) => (
+                    <li key={v.id} className="row-item">
+                      <strong>{v.title}</strong>
+                      <span className="spacer" />
+                      <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="inline">
+                        <input type="hidden" name="subject" value={id} />
+                        <input type="hidden" name="visualization" value={v.id} />
+                        <button name="action" value="up" className="btn ghost small" disabled={n === 0} aria-label={`${t.move} ${v.title} ${t.moveUp}`}>↑</button>
+                        <button name="action" value="down" className="btn ghost small" disabled={n === all.length - 1} aria-label={`${t.move} ${v.title} ${t.moveDown}`}>↓</button>
+                        <button name="action" value="remove" className="btn ghost small" aria-label={`${t.remove} ${v.title}`}>{t.remove}</button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+                <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="row embed-row" aria-label={`${t.embedVisualization}: ${l.title}`}>
+                  <input type="hidden" name="subject" value={id} />
+                  <input type="hidden" name="action" value="embed" />
+                  <label className="field grow">{t.chooseVisualization}
+                    <select name="visualization" required defaultValue="">
+                      <option value="" disabled>—</option>
+                      {everything.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}
+                    </select>
+                  </label>
+                  <button type="submit" className="btn ghost">{t.embedVisualization}</button>
+                  <Link href="/teacher/media" className="link">{t.uploadVisualization}</Link>
+                </form>
               </div>
-              <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
-              <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
-              <p className="muted">{t.lessonTextHint}</p>
-              {l.status === "published" && <p className="muted">{t.lessonDraftNote}</p>}
-              <div className="actions">
-                <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
-                <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
-              </div>
-            </form>
-            <ExerciseList t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={`${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
+              <ExerciseList t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={`${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
             </div>
           ))}
-          <form className="form" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
+          <form className="form add-lesson" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
             <input type="hidden" name="subject" value={id} />
             <label className="field">{t.lessonTitle}<input name="title" required /></label>
             <div><button type="submit" className="btn ghost">{t.addLesson}</button></div>

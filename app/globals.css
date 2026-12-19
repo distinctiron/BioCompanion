@@ -91,7 +91,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .field { display: grid; gap: 0.3rem; font-weight: 500; }
 .field input, .field textarea {
   font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
-  border-radius: 8px; padding: 0.6rem 0.75rem;
+  border-radius: 8px; padding: 0.6rem 0.75rem; width: 100%; min-width: 0; box-sizing: border-box;
 }
 .field input::placeholder, .field textarea::placeholder { color: var(--muted); }
 .field input:focus, .field textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
@@ -107,6 +107,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .stack { display: grid; gap: 1.25rem; max-width: 720px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .row.right { justify-content: flex-end; }
+.row.end { align-items: flex-end; }
 .row .grow { flex: 1 1 14rem; }
 .code { font-family: var(--font-heading); font-size: 2rem; font-weight: 600; letter-spacing: 0.12em; margin: 0; overflow-wrap: anywhere; }
 .badge { background: var(--tint-brand); color: var(--brand); border-radius: 999px; padding: 0.15rem 0.7rem; font-weight: 500; }
@@ -135,10 +136,28 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .card { padding: 1.25rem; }
 }
 
+/* Check mode inbox */
+.mail { margin-bottom: 1rem; padding: 1.25rem; }
+.mail h2 { font-size: 1.1rem; }
+.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Passkeys */
+.stack { display: grid; gap: 1rem; margin-top: 1.25rem; max-width: 640px; }
+.stack h2 { font-size: 1.15rem; margin: 0; }
+.content > .alert { margin-top: 1rem; max-width: 640px; }
+.passkey-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.passkey-list li:first-child { border-top: 0; padding-top: 0; }
+.passkey-list p { margin: 0; font-size: 0.9rem; }
+.login-student { margin-top: 1rem; }
+.login-teacher { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+.login-teacher .link-button { justify-self: center; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+.login-teacher .alert .btn { margin-top: 0.6rem; }
+.content > p.muted { max-width: 640px; }
 /* Catalog pages */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
 .panel h2 { font-size: 1.15rem; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .rows { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.4rem; }
 .row-item { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; }
 .inline { display: inline-flex; gap: 0.25rem; }
@@ -152,6 +171,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .tile .btn { justify-self: start; }
 .crumbs { margin-bottom: 0.75rem; }
 .accordion { display: grid; gap: 0.5rem; }
+.accordion + h2 { margin-top: 1.5rem; }
 .module { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem 1rem; }
 .module summary { cursor: pointer; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: baseline; }
 .module-body { margin: 0.5rem 0 0; }
@@ -160,6 +180,18 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
   .grid { grid-template-columns: 1fr; }
   .page-head { flex-wrap: wrap; }
 }
+
+/* Joining the Class and signing up */
+.public-column { width: 100%; max-width: 480px; display: grid; gap: 1.25rem; }
+.public-column .two > * { min-width: 0; }
+.public-column > * { min-width: 0; }
+.public-column > .login-head { margin-bottom: 0.25rem; }
+.row.center { justify-content: center; }
+.field-error { color: var(--text); background: var(--tint-accent); border-left: 3px solid var(--accent); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0; }
+.alert.success { background: var(--tint-brand); border-color: var(--brand); }
+.plain-list { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+.link-button { justify-self: center; background: none; border: 0; padding: 0; font: inherit; color: var(--brand); font-weight: 500; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
 
 .lesson-form { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1rem; }
 .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
@@ -243,3 +275,54 @@ form > .page-head { margin-bottom: 0.5rem; }
 /* Progress and SubjectDetail: a section heading keeps its distance from what is above; a Subject's name sits level with its badge */
 .content > h2 { margin-top: 1.5rem; }
 .panel > .page-head h3 { margin: 0; }
+/* Visualizations */
+.viz-stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0.75rem; margin-bottom: 1rem; }
+.viz-stage img, .viz-stage video { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; }
+.viz-stage model-viewer { display: block; width: 100%; height: min(70vh, 32rem); background: var(--bg); border-radius: 8px; }
+.embedded { margin: 0 0 1rem; }
+.embedded .viz-stage img, .embedded .viz-stage video { max-height: 22rem; }
+.embedded .viz-stage model-viewer { height: 18rem; }
+.search-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.search-row input { flex: 1 1 14rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.75rem; background: var(--surface); color: var(--text); }
+
+/* Forms must fit their card; the file input matches the other controls */
+.form, .field { min-width: 0; }
+.field input, .field textarea, .field select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.field input[type="date"] { max-width: 14rem; }
+.field input[type="file"]::file-selector-button, .search-row .btn {
+  font: inherit; color: var(--brand); background: var(--tint-brand); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.8rem; margin-right: 0.75rem; cursor: pointer;
+}
+.muted { overflow-wrap: anywhere; }
+.search-row { flex-wrap: nowrap; }
+.search-row input { min-width: 0; flex: 1 1 8rem; box-sizing: border-box; }
+.search-row .btn { margin-right: 0; flex: none; }
+
+/* CatalogEditor: a Lesson's Visualizations, and the add-lesson form set apart from the Lessons above it */
+.lesson-visualizations { display: grid; gap: 0.6rem; margin-top: 1.25rem; }
+.lesson-visualizations h4 { font-family: var(--font-heading); font-size: 1rem; font-weight: 600; margin: 0; }
+.lesson-visualizations p, .lesson-visualizations .rows { margin: 0; }
+.lesson-visualizations .rows:empty { display: none; }
+.embed-row { align-items: flex-end; }
+.embed-row .link { padding: 0.6rem 0; }
+.add-lesson { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+/* The buttons of a row keep to its right edge, also when they wrap under its text */
+.row-item .inline { margin-left: auto; }
+/* ClassRoster */
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 0.7rem 1rem; border-bottom: 1px solid var(--line); }
+.table th { font-weight: 600; color: var(--muted); }
+.table tr:last-child td { border-bottom: 0; }
+
+/* Deleting from the Visualization library: a danger button and the confirmation shown on MediaUpload. */
+.btn.danger { background: var(--accent); color: var(--text); }
+.btn.danger:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text)); }
+.row-item .row-actions { margin-left: auto; display: flex; gap: 0.5rem; }
+.confirm-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--text) 35%, transparent); }
+.confirm-dialog { position: static; margin: 0; width: min(520px, 100%); max-height: calc(100vh - 2rem); overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; display: grid; gap: 0.85rem; }
+.confirm-dialog h2 { font-size: 1.15rem; margin: 0; }
+.confirm-dialog p { margin: 0; }
+.confirm-dialog .rows { margin: 0; }
+.confirm-dialog .row-item { flex-direction: column; align-items: flex-start; gap: 0.1rem; }
+.confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+.confirm-actions form { margin: 0; }

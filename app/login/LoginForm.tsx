@@ -13,8 +13,28 @@ export function LoginForm({ lang }: { lang: Lang }) {
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [resetSent, setResetSent] = useState(false);
+
+  /** Forgot password?: emails a reset link to the email typed above. */
+  async function askForReset() {
+    setResetSent(false);
+    if (!email.trim()) {
+      setState({ kind: "refused", key: "typeEmailFirst" });
+      return;
+    }
+    setState({ kind: "sending" });
+    try {
+      const res = await fetch("/api/password-reset", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+      if (!res.ok) throw new Error(String(res.status));
+      setState({ kind: "idle" });
+      setResetSent(true);
+    } catch {
+      setState({ kind: "failed" });
+    }
+  }
 
   async function send() {
+    setResetSent(false);
     setState({ kind: "sending" });
     try {
       const res = await fetch("/sign-in", {
@@ -66,8 +86,14 @@ export function LoginForm({ lang }: { lang: Lang }) {
       <button type="submit" className="btn primary block" disabled={state.kind === "sending"}>
         {t.signIn}
       </button>
-      {/* The sketch's "Forgot password?" has no page yet: ticket 06 builds the password reset and gives it one. */}
-      <span className="link">{t.forgotPassword}</span>
+      <button type="button" className="link-button" onClick={() => void askForReset()} disabled={state.kind === "sending"}>
+        {t.forgotPassword}
+      </button>
+      {resetSent && (
+        <p className="alert info" role="status">
+          {t.resetLinkSent}
+        </p>
+      )}
     </form>
   );
 }
