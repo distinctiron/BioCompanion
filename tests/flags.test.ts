@@ -59,4 +59,31 @@ describe("flags", () => {
     expect(await f.forStudent(STUDENT)).toEqual([]);
     expect(await f.flag(STUDENT, e.id, "")).toBe("flagged");
   });
+  it("lists waiting Flags without who wrote them, counts them, and decides each once", async () => {
+    const { db, x, e, f } = await setup();
+    expect(await f.waitingCount()).toBe(0);
+    await x.submit(STUDENT, e.id, { answer: "Nothing at all" });
+    await f.flag(STUDENT, e.id, "I meant ATP");
+    expect(await f.waitingCount()).toBe(1);
+    const [w] = await f.waiting();
+    expect(JSON.stringify(w)).not.toContain(STUDENT);
+    expect(w).toMatchObject({ title: "Why ATP", modelAnswer: "It makes ATP", answer: "Nothing at all", mark: 0, points: 1, note: "I meant ATP" });
+    expect(await f.decide(w.id, { mark: 100, comment: "You were right" })).toBe("decided");
+    expect(await f.decide(w.id, { mark: undefined, comment: "" })).toBe("already-decided");
+    expect(await f.waitingCount()).toBe(0);
+    expect(await f.forExercise(STUDENT, e.id)).toMatchObject({ status: "changed", comment: "You were right" });
+    expect((await x.latest(STUDENT, e.id))?.score).toBe(100);
+    expect((await x.latestScores(STUDENT)).get(e.id)?.score).toBe(100);
+    expect(await db.query("SELECT 1 FROM flags WHERE status = 'waiting'")).toEqual([]);
+  });
+  it("keeping the mark leaves the Score; a mark outside 0, 50, 100 is refused", async () => {
+    const { x, e, f } = await setup();
+    await x.submit(STUDENT, e.id, { answer: "Nothing at all" });
+    await f.flag(STUDENT, e.id, "");
+    const [w] = await f.waiting();
+    expect(await f.decide(w.id, { mark: 70, comment: "" })).toBe("invalid");
+    expect(await f.decide(w.id, { mark: undefined, comment: "Fair mark" })).toBe("decided");
+    expect(await f.forExercise(STUDENT, e.id)).toMatchObject({ status: "kept", comment: "Fair mark" });
+    expect((await x.latest(STUDENT, e.id))?.score).toBe(0);
+  });
 });

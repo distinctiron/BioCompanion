@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Person } from "../people";
-import { startPage } from "../app-context";
+import { app, startPage } from "../app-context";
 import { labels } from "../i18n/server";
 import type { Labels } from "../i18n/labels";
+import { flags } from "../flags";
 import { AppBar } from "./AppBar";
 
 type NavItem = { key: keyof Labels; href: string };
@@ -34,6 +35,7 @@ const TEACHER_MENU: NavItem[] = [
  */
 export async function Shell({ person, active, children }: { person: Person; active: string; children: ReactNode }) {
   const { lang, t } = await labels(person);
+  const waiting = person.role === "Teacher" ? await flags((await app()).db).waitingCount() : 0;
   const menu = person.role === "Teacher" ? TEACHER_MENU : STUDENT_MENU;
   return (
     <div className="shell">
@@ -46,6 +48,7 @@ export async function Shell({ person, active, children }: { person: Person; acti
                 {/* Not fetched ahead: a menu page that is not built yet answers "not found", and fetching that ahead leaves a request open on every page. */}
                 <Link href={item.href} prefetch={false} className="nav-item" aria-current={item.href === active ? "page" : undefined}>
                   {t[item.key]}
+                  {item.href === "/teacher/flagged" && waiting > 0 && <span className="badge warn nav-count" aria-label={`${waiting} ${t.flagsWaitingCount}`}>{waiting}</span>}
                 </Link>
               </li>
             ))}
