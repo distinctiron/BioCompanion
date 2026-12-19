@@ -30,6 +30,10 @@ export function people(db: Database) {
     async seeded(role: Role): Promise<Person | undefined> {
       return (await db.query<Person>(`SELECT ${COLUMNS} FROM people WHERE seeded AND role = $1 ORDER BY created_at, email LIMIT 1`, [role]))[0];
     },
+    /** How many Students are in the Class. */
+    async studentCount(): Promise<number> {
+      return Number((await db.query<{ n: string | number }>("SELECT count(*) AS n FROM people WHERE role = 'Student'"))[0].n);
+    },
     async setRole(id: string, role: Role): Promise<Person> {
       return (await db.query<Person>(`UPDATE people SET role = $2 WHERE id = $1 RETURNING ${COLUMNS}`, [id, role]))[0];
     },

@@ -1,3 +1,5 @@
+import { outsideServices as guardedServices, type OutsideServices as GuardedServices } from "../server/outside/services";
+import type { Database } from "../db/database";
 import type { Settings } from "../settings";
 import { Outbox } from "../server/outside/email";
 
@@ -28,6 +30,8 @@ export interface AiGateway {
   generate(req: { system: string; prompt: string; model?: string }): Promise<string>;
 }
 export type OutsideServices = {
+  /** The AI behind the Guard (and the records of its blocks): the only way a Student's text reaches a model. */
+  guarded: GuardedServices;
   email: Mailer;
   media: MediaStore;
   ai: AiGateway;
@@ -41,12 +45,30 @@ export type OutsideServices = {
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export function outsideServices(settings: Settings, fetchFn: Fetch = (u, i) => fetch(u, i)): OutsideServices {
+/** The Guard's block counts and alert state live in the app's database, outside check mode. */
+export function outsideServices(settings: Settings, fetchFn: Fetch = (u, i) => fetch(u, i), db?: Database): OutsideServices {
+  const makeGuarded = () =>
+    settings.checkMode
+    ? guardedServices({ FACTORY_CHECK: "1" })
+    : guardedServices(
+        {
+          TEACHER_EMAIL: settings.teacherEmail,
+          AI_GATEWAY_API_KEY: settings.aiGatewayApiKey,
+          VERCEL: process.env.VERCEL,
+          BLOB_READ_WRITE_TOKEN: settings.blobToken,
+          RESEND_API_KEY: settings.resendApiKey,
+        },
+        { db: db && { query: async <T>(text: string, params?: unknown[]) => ({ rows: await db.query<T>(text, params) }) } },
+      );
+  // Built on first use, so a caller that never marks anything needs no database client for the Guard's records.
+  let built: GuardedServices | undefined;
+  const guarded = { get ai() { return (built ??= makeGuarded()).ai; }, get email() { return (built ??= makeGuarded()).email; }, get storage() { return (built ??= makeGuarded()).storage; }, get check() { return (built ??= makeGuarded()).check; }, guardBlockCounts: () => (built ??= makeGuarded()).guardBlockCounts() } as GuardedServices;
   if (settings.checkMode) {
     const outbox = logMailer();
-    return { email: outbox, media: memoryMedia(), ai: cannedAi(), checkMail: () => outbox.sent() };
+    return { guarded, email: outbox, media: memoryMedia(), ai: cannedAi(), checkMail: () => outbox.sent() };
   }
   return {
+    guarded,
     email: resendMailer(settings.resendApiKey!, fetchFn),
     media: blobMedia(settings.blobToken!),
     ai: gatewayAi(settings.aiGatewayApiKey, fetchFn),

@@ -1,10 +1,12 @@
 import { newId, type Database } from "./db/database";
 import type { Kind } from "./media";
+import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
+import { normal, type ShortAnswerMarker } from "./marking";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 /** The types this app can write and score so far; the others are built by later work. */
-export const BUILT_TYPES: ExerciseType[] = ["multiple-choice", "visualization"];
+export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization"];
 
 /** The label (in src/i18n/labels.ts) that names each Exercise type. */
 export const TYPE_LABEL_KEY = {
@@ -17,7 +19,7 @@ export const TYPE_LABEL_KEY = {
   simulation: "typeSimulation",
 } as const satisfies Record<ExerciseType, string>;
 /** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
-export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete";
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer";
 
 export type Option = { text: string; correct: boolean };
 /** The area the Teacher marked on an image or 3D model, as fractions of its width and height. */
@@ -34,6 +36,9 @@ type Content = {
   prompt: string;
   points: number;
   options: Option[];
+  settings: Settings;
+  /** A short answer's one Model answer: part of the Answer key, never given to a Student or to any AI but the marking model. */
+  model_answer: string;
   correct_feedback: string;
   incorrect_feedback: string;
   visualization_id: string | null;
@@ -57,6 +62,8 @@ export type ExerciseValue = {
   prompt: string;
   points: number;
   options: Option[];
+  settings: Settings;
+  modelAnswer: string;
   correctFeedback: string;
   incorrectFeedback: string;
   visualizationId: string | null;
@@ -65,28 +72,33 @@ export type ExerciseValue = {
   rotate: boolean;
 };
 /** A question as a Student gets it: its text and the option texts of a pick-one, nothing that says which is right. */
-export type StudentQuestion = { text: string; format: Question["format"]; options: string[] };
+export type StudentQuestion = { text: string; format: Question["format"]; options?: string[]; choices?: string[] };
 /** What a Student is given: the question and the option texts, nothing that says which is right. */
 export type StudentExercise = {
   exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[];
     visualization: { id: string; kind: Kind; clickable: boolean; rotate: boolean } | null;
     questions: StudentQuestion[];
-  };
+  } & Omit<StudentSettings, "questions">;
   subject: { id: string; title: string };
   module: { id: string; name: string };
   lesson: { id: string; title: string } | null;
 };
-export type Part = { label: string; correct: boolean };
-export type AttemptResult = { score: number; parts: Part[]; feedback: string; reasoning: string };
+export type Part = { label: string; correct: boolean; mark?: "right" | "partly" | "wrong" };
+/** score is null while the Attempt is Awaiting marking (it still counts as Done). */
+export type AttemptResult = { score: number | null; parts: Part[]; feedback: string; reasoning: string; aiMarked: boolean; awaiting: boolean; answer?: string };
 export type VisibleExercise = { id: string; module_id: string; lesson_id: string | null; title: string; type: ExerciseType };
+/** A Student's latest Attempt at an Exercise; `attempts` is how many they made. */
+export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: number };
+/** A span of time: from `since` (when given) up to, not including, `until` (when given). */
+export type Window = { since?: Date; until?: Date };
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The working copy as one value: what a publish stores as the published copy. */
 const COPY = `jsonb_build_object('title', title, 'type', type, 'instructions', instructions, 'prompt', prompt, 'points', points,
-  'options', options, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback,
+  'options', options, 'settings', settings, 'model_answer', model_answer, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback,
   'visualization_id', visualization_id, 'area', area, 'questions', questions, 'rotate', rotate)`;
-const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate, status,
+const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, model_answer, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate, status,
   (status = 'published' AND published IS DISTINCT FROM ${COPY}) AS changed`;
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
@@ -120,6 +132,9 @@ function scoreVisualization(e: Content, answer: { click?: { x: number; y: number
   return parts.length ? { parts, given } : undefined;
 }
 
+/** How many Attempts Awaiting marking one pass of the marking job takes. */
+const MARK_BATCH = 50;
+const NO_VIZ = { visualizationId: null, area: null, questions: [], rotate: false };
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /** The marked area from its four raw values (x, y, width, height): inside the picture and not empty, else undefined. */
@@ -150,6 +165,8 @@ function questionsInput(raw: unknown): Question[] | undefined {
   return out;
 }
 
+/** An Exercise of any type but a visualization-based one (which needs the library: see `exercises().input`). */
+export const exerciseInput = (raw: Record<string, unknown>): ExerciseInput => parse(raw, undefined);
 export type ExerciseInput = { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError };
 /**
  * An Exercise from raw form values. A multiple choice Exercise needs a title, a prompt, at least
@@ -167,7 +184,7 @@ function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseIn
   const prompt = str(raw.prompt);
   if (!prompt) return { ok: false, error: "errNeedPrompt" };
   const points = Number.parseInt(str(raw.points) || "1", 10);
-  const base = {
+  const common = {
     title,
     type,
     instructions: str(raw.instructions),
@@ -184,14 +201,22 @@ function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseIn
     const questions = questionsInput(raw.questions);
     if (!questions) return { ok: false, error: "errQuestionIncomplete" };
     if (!area && !questions.length) return { ok: false, error: "errNeedQuestion" };
-    return { ok: true, value: { ...base, options: [], visualizationId, area: area ?? null, questions, rotate: kind === "model" && str(raw.rotate) === "on" } };
+    return { ok: true, value: { ...common, options: [], settings: {}, modelAnswer: "", visualizationId, area: area ?? null, questions, rotate: kind === "model" && str(raw.rotate) === "on" } };
+  }
+  if (type === "short-answer") {
+    const modelAnswer = str(raw.modelAnswer);
+    return modelAnswer ? { ok: true, value: { ...common, options: [], settings: {}, modelAnswer, ...NO_VIZ } } : { ok: false, error: "errNeedModelAnswer" };
+  }
+  if (type !== "multiple-choice") {
+    const parsed = parseSettings(type, (raw.fields ?? {}) as Fields);
+    return parsed.ok ? { ok: true, value: { ...common, options: [], settings: parsed.settings, modelAnswer: "", ...NO_VIZ } } : parsed;
   }
   const slots = (Array.isArray(raw.options) ? raw.options : []).map(str);
   const marked = str(raw.correct);
   const options = slots.map((text, i) => ({ text, correct: marked === String(i) })).filter((o) => o.text);
   if (options.length < 2) return { ok: false, error: "errNeedTwoOptions" };
   if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "errNeedOneRight" };
-  return { ok: true, value: { ...base, options, visualizationId: null, area: null, questions: [], rotate: false } };
+  return { ok: true, value: { ...common, options, settings: {}, modelAnswer: "", ...NO_VIZ } };
 }
 
 /**
@@ -199,12 +224,92 @@ function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseIn
  * happens here, from the Answer key, and the key is never part of anything a Student is given.
  * Who may call it is checked by the callers.
  */
-export function exercises(db: Database) {
+export function exercises(db: Database, mark?: ShortAnswerMarker) {
   const audit = (item: string, subjectId: string | null, action: string) =>
     db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), item, subjectId, action]);
   const kindOf = async (vizId: string) =>
     ID.test(vizId) ? (await db.query<{ kind: Kind }>("SELECT kind FROM visualizations WHERE id = $1", [vizId]))[0]?.kind : undefined;
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
+  /** One row of the attempts table, as written. */
+  type AttemptRow = { personId: string; exerciseId: string; answers: { choice: number } | { text: string } | Record<string, unknown>; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
+  const storeAttempt = async (r: AttemptRow) => {
+    // A retry withdraws the open Flag on the earlier Attempts.
+    await db.query("DELETE FROM flags WHERE status = 'waiting' AND attempt_id IN (SELECT id FROM attempts WHERE person_id = $1 AND exercise_id = $2)", [r.personId, r.exerciseId]);
+    return db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
+      newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
+    ]);
+  };
+  /** A short answer: equal to the Model answer it is right without the AI; else the AI marks it, or it is saved Awaiting marking. */
+  const submitShortAnswer = async (e: PublishedExercise, personId: string, raw: string, reasoning: string): Promise<AttemptResult | "no-answer" | "blocked"> => {
+    const text = raw.trim();
+    if (!text) return "no-answer";
+    const exact = normal(text) === normal(e.model_answer);
+    const marking = exact ? ({ status: "marked", mark: 100 } as const) : mark ? await mark(e.prompt, e.model_answer, text) : ({ status: "unavailable" } as const);
+    if (marking.status === "blocked") return "blocked";
+    const base = { personId, exerciseId: e.id, answers: { text }, reasoning };
+    if (marking.status === "unavailable") {
+      const parts = [{ label: e.prompt, correct: false }];
+      await storeAttempt({ ...base, score: 0, parts, awaiting: true, aiMarked: false });
+      return { score: null, parts, feedback: "", reasoning, aiMarked: false, awaiting: true, answer: text };
+    }
+    const aiMarked = !exact;
+    const parts = [partOf(e.prompt, marking.mark)];
+    await storeAttempt({ ...base, score: marking.mark, parts, awaiting: false, aiMarked });
+    return { score: marking.mark, parts, feedback: marking.mark === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked, awaiting: false, answer: text };
+  };
+  /** The parts of an Attempt's stored answers, scored against the Answer key; "no-answer" when they do not fit it. */
+  const scoreGiven = (e: PublishedExercise, answers: AttemptRow["answers"]): Part[] | "no-answer" => {
+    if (e.type === "multiple-choice") {
+      const chosen = (answers as { choice?: number }).choice;
+      const option = typeof chosen === "number" ? e.options[chosen] : undefined;
+      return option ? [{ label: e.prompt, correct: option.correct }] : "no-answer";
+    }
+    if (e.type === "visualization") {
+      const a = answers as { click?: { x: number; y: number }; answers?: unknown[] };
+      return scoreVisualization(e, { click: a.click, answers: (a.answers ?? []).map(String) })?.parts ?? "no-answer";
+    }
+    return scoreParts(e.id, e.type, e.settings ?? {}, answers as Record<string, string>);
+  };
+  /** Each part is worth the same: the score is the share of parts right. */
+  const share = (parts: Part[]) => Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+  /**
+   * A correction was published: the earlier Attempts are marked again against the new Answer key,
+   * and the Scores follow. Short answers are re-marked only when the Model answer changed: one equal
+   * to the new Model answer is right at once; the others go back to the Guard and the AI, Awaiting
+   * marking until done, and an open Flag on them is withdrawn (it was about the old mark). An Attempt
+   * whose Flag the Teacher decided keeps that mark. `before` is the copy Students had; undefined or
+   * of another type, there is nothing to compare, and the Attempts stay as they are.
+   */
+  const remark = async (before: Content | undefined, e: PublishedExercise) => {
+    if (!before || before.type !== e.type) return;
+    const rows = await db.query<{ id: string; answers: AttemptRow["answers"] }>(
+      `SELECT a.id, a.answers FROM attempts a WHERE a.exercise_id = $1
+         AND NOT EXISTS (SELECT 1 FROM flags f WHERE f.attempt_id = a.id AND f.status <> 'waiting') ORDER BY a.at, a.id`,
+      [e.id],
+    );
+    let toMark = false;
+    for (const a of rows) {
+      if (e.type === "short-answer") {
+        const text = (a.answers as { text?: string }).text ?? ""; // no text: the Guard blocked it later, nothing is kept to mark
+        if (!text || normal(before.model_answer) === normal(e.model_answer)) continue;
+        const exact = normal(text) === normal(e.model_answer);
+        const parts = [partOf(e.prompt, exact ? 100 : 0)];
+        await db.query("DELETE FROM flags WHERE attempt_id = $1 AND status = 'waiting'", [a.id]);
+        await db.query("UPDATE attempts SET score = $2, results = $3::jsonb, awaiting = $4, ai_marked = false WHERE id = $1", [a.id, exact ? 100 : 0, JSON.stringify(parts), !exact]);
+        toMark ||= !exact;
+        continue;
+      }
+      // An answer the new key has no place for (a removed option) is wrong.
+      const parts = scoreGiven(e, a.answers);
+      if (parts === "no-answer" && e.type !== "multiple-choice") continue;
+      const now = parts === "no-answer" ? [{ label: e.prompt, correct: false }] : parts;
+      await db.query("UPDATE attempts SET score = $2, results = $3::jsonb WHERE id = $1", [a.id, share(now), JSON.stringify(now)]);
+    }
+    // Marking as many as one pass takes; what the AI could not take now is left for the scheduled job.
+    if (toMark) for (let pass = 0; pass < 4 && (await api.markAwaiting()) === MARK_BATCH; pass++);
+  };
+  /** The copy Students had before a publish, if the Exercise was ever published. */
+  const publishedCopy = async (id: string) => (await db.query<{ published: Content | null }>("SELECT published FROM exercises WHERE id = $1", [id]))[0]?.published ?? undefined;
   const api = {
     isId: (id: string) => ID.test(id),
     /** An Exercise from raw form values, checked against the Visualization it names as the library has it (see parse). */
@@ -223,9 +328,9 @@ export function exercises(db: Database) {
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
       return (
         await db.query<Exercise>(
-          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::jsonb, $14::jsonb, $15) RETURNING ${COLS}`,
-          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
+          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, settings, model_answer, visualization_id, area, questions, rotate)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb, $13, $14, $15::jsonb, $16::jsonb, $17) RETURNING ${COLS}`,
+          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -237,10 +342,10 @@ export function exercises(db: Database) {
       if (!ID.test(id)) return undefined;
       return (
         await db.query<Exercise>(
-          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9,
-             visualization_id = $10, area = $11::jsonb, questions = $12::jsonb, rotate = $13
+          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9, settings = $10::jsonb, model_answer = $11,
+             visualization_id = $12, area = $13::jsonb, questions = $14::jsonb, rotate = $15
            WHERE id = $1 RETURNING ${COLS}`,
-          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
+          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -266,18 +371,24 @@ export function exercises(db: Database) {
       const e = await api.get(id);
       if (!e || e.lesson_id) return undefined;
       if (e.status === "published" && !e.changed) return e;
+      const before = await publishedCopy(id);
       await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = $1`, [id]);
       await audit(e.title, await subjectOf(e.module_id), "exercise-publish");
+      await remark(before, e);
       return { ...e, status: "published", changed: false };
     },
     /** A Lesson is published: its Draft Exercises, and the saved changes to its Published ones, are published with it, each audited. */
     async publishWithLesson(lessonId: string) {
-      const rows = await db.query<{ title: string; module_id: string }>(
-        `UPDATE exercises SET status = 'published', published = ${COPY}
-         WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY}) RETURNING title, module_id`,
+      const rows = await db.query<{ id: string; title: string; module_id: string; before: Content | null }>(
+        `SELECT id, title, module_id, published AS before FROM exercises WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY})`,
         [lessonId],
       );
-      for (const r of rows) await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+      await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = ANY($1::uuid[])`, [rows.map((r) => r.id)]);
+      for (const r of rows) {
+        await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+        const now = await api.get(r.id);
+        if (now) await remark(r.before ?? undefined, now);
+      }
     },
     async unpublish(id: string): Promise<Exercise | undefined> {
       const e = await api.get(id);
@@ -302,6 +413,22 @@ export function exercises(db: Database) {
     async visible(): Promise<VisibleExercise[]> {
       return db.query<VisibleExercise>(`SELECT e.id, e.module_id, e.lesson_id, e.published->>'title' AS title, e.published->>'type' AS type ${OPENABLE} ORDER BY e.created_at, e.id`);
     },
+    /**
+     * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
+     * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
+     */
+    async latestPerStudent(window: Window = {}): Promise<LatestAttempt[]> {
+      const rows = await db.query<Omit<LatestAttempt, "attempts"> & { attempts: string | number }>(
+        `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id
+              AND ($1::timestamptz IS NULL OR b.at >= $1) AND ($2::timestamptz IS NULL OR b.at < $2)) AS attempts
+         FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
+         WHERE ($1::timestamptz IS NULL OR a.at >= $1) AND ($2::timestamptz IS NULL OR a.at < $2)
+         ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
+        [window.since?.toISOString() ?? null, window.until?.toISOString() ?? null],
+      );
+      return rows.map((r) => ({ ...r, attempts: Number(r.attempts) }));
+    },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
     async openable(id: string): Promise<PublishedExercise | undefined> {
       if (!ID.test(id)) return undefined;
@@ -318,6 +445,7 @@ export function exercises(db: Database) {
           [e.module_id, e.lesson_id],
         )
       )[0];
+      const own = studentSettings(e.id, e.type, e.settings ?? {});
       const kind = e.visualization_id ? await kindOf(e.visualization_id) : undefined;
       return {
         exercise: {
@@ -326,6 +454,7 @@ export function exercises(db: Database) {
             ? { id: e.visualization_id, kind, clickable: kind !== "video" && !!e.area, rotate: kind === "model" && e.rotate === true }
             : null,
           questions: (e.questions ?? []).map((q) => ({ text: q.text, format: q.format, options: q.options.map((o) => o.text) })),
+          ...own,
         },
         subject: { id: ctx.subject_id, title: ctx.subject },
         module: { id: e.module_id, name: ctx.module },
@@ -333,59 +462,92 @@ export function exercises(db: Database) {
       };
     },
     /**
-     * A Student's Attempt: scored here against the Answer key from the answers alone (any score or
-     * other field the browser sends is not looked at). Multiple choice: the chosen option. Visualization-based:
-     * the click (when there is an area to click in) and one answer per question beside it; each is one part.
-     * "no-answer" when something asked is missing or invalid, undefined when the Exercise is not one the Student can open.
+     * A Student's Attempt, scored here against the Answer key (any score or other field the browser
+     * sends is not looked at). A multiple choice Exercise is scored from the chosen option alone. A
+     * short answer equal to the Model answer (ignoring capitals and extra spaces) is right without the
+     * AI; any other passes the Guard and is marked by the AI, or saved Awaiting marking (and Done)
+     * when the AI cannot be reached. "no-answer" when nothing valid was given, "blocked" when the
+     * Guard refused a short answer (nothing is stored), undefined when the Student cannot open the Exercise.
      */
-    async submit(
-      personId: string,
-      id: string,
-      answer: { choice?: string; click?: { x: number; y: number }; answers?: (string | undefined)[]; reasoning?: string },
-    ): Promise<AttemptResult | "no-answer" | undefined> {
+    async submit(personId: string, id: string, answer: { choice?: string; answer?: string; reasoning?: string; fields?: Record<string, string>; click?: { x: number; y: number }; answers?: (string | undefined)[] }): Promise<AttemptResult | "no-answer" | "blocked" | undefined> {
       const e = await api.openable(id);
       if (!e) return undefined;
-      let parts: Part[];
-      let given: Record<string, unknown>;
+      const reasoning = str(answer.reasoning);
+      if (e.type === "short-answer") return submitShortAnswer(e, personId, answer.answer ?? "", reasoning);
+      let given: AttemptRow["answers"];
       if (e.type === "visualization") {
         const scored = scoreVisualization(e, answer);
         if (!scored) return "no-answer";
-        ({ parts, given } = scored);
-      } else {
-        const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
-        if (chosen < 0 || chosen >= e.options.length) return "no-answer";
-        parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
-        given = { choice: chosen };
+        const score = share(scored.parts);
+        await storeAttempt({ personId, exerciseId: id, answers: scored.given, score, parts: scored.parts, reasoning, awaiting: false, aiMarked: false });
+        return { score, parts: scored.parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false };
       }
-      const score = Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
-      const result: AttemptResult = { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: str(answer.reasoning) };
-      await db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7)", [
-        newId(), personId, id, JSON.stringify(given), result.score, JSON.stringify(result.parts), result.reasoning,
-      ]);
-      return result;
+      if (e.type === "multiple-choice") {
+        const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
+        given = { choice: chosen };
+      } else given = answer.fields ?? {};
+      const parts = scoreGiven(e, given);
+      if (parts === "no-answer") return "no-answer";
+      const score = share(parts);
+      await storeAttempt({ personId, exerciseId: id, answers: given, score, parts, reasoning, awaiting: false, aiMarked: false });
+      return { score, parts, feedback: score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning, aiMarked: false, awaiting: false };
+    },
+    /**
+     * The scheduled job: marks the Attempts that are Awaiting marking, Guard first. One the AI still
+     * cannot take stays waiting; one the Guard now blocks is marked wrong and its text is not kept.
+     * Returns how many were settled.
+     */
+    async markAwaiting(): Promise<number> {
+      if (!mark) return 0;
+      const rows = await db.query<{ id: string; exercise_id: string; answers: { text?: string } }>(`SELECT id, exercise_id, answers FROM attempts WHERE awaiting ORDER BY at, id LIMIT ${MARK_BATCH}`);
+      let settled = 0;
+      for (const a of rows) {
+        const e = await api.openable(a.exercise_id);
+        if (!e) continue; // not open to Students now (unpublished): it waits, its text is kept
+        const text = a.answers.text ?? "";
+        const m = text ? await mark(e.prompt, e.model_answer, text) : ({ status: "blocked" } as const);
+        if (m.status === "unavailable") continue;
+        const score = m.status === "marked" ? m.mark : 0;
+        const parts = [partOf(e.prompt, score)];
+        await db.query("UPDATE attempts SET awaiting = false, ai_marked = $2, score = $3, results = $4::jsonb, answers = $5::jsonb WHERE id = $1", [
+          a.id, m.status === "marked", score, JSON.stringify(parts), JSON.stringify(m.status === "marked" ? { text } : {}),
+        ]);
+        settled++;
+      }
+      return settled;
     },
     /** The Student's latest Attempt at an Exercise, the one that counts. */
     async latest(personId: string, id: string): Promise<AttemptResult | undefined> {
       if (!ID.test(id)) return undefined;
       const a = (
-        await db.query<{ score: number; results: Part[]; reasoning: string }>(
-          `SELECT score, results, reasoning FROM attempts WHERE person_id = $1 AND exercise_id = $2 ORDER BY at DESC, id DESC LIMIT 1`,
+        await db.query<{ score: number; results: Part[]; reasoning: string; awaiting: boolean; ai_marked: boolean; answers: { text?: string } }>(
+          `SELECT score, results, reasoning, awaiting, ai_marked, answers FROM attempts WHERE person_id = $1 AND exercise_id = $2 ORDER BY at DESC, id DESC LIMIT 1`,
           [personId, id],
         )
       )[0];
       if (!a) return undefined;
       const e = await api.openable(id);
       if (!e) return undefined;
-      return { score: a.score, parts: a.results, feedback: a.score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: a.reasoning };
+      return {
+        score: a.awaiting ? null : a.score,
+        parts: a.results,
+        feedback: a.awaiting ? "" : a.score === 100 ? e.correct_feedback : e.incorrect_feedback,
+        reasoning: a.reasoning,
+        aiMarked: a.ai_marked,
+        awaiting: a.awaiting,
+        answer: a.answers.text,
+      };
     },
-    /** The latest score of each Exercise the Student has attempted, by Exercise id, with when. */
-    async latestScores(personId: string): Promise<Map<string, { score: number; at: string }>> {
-      const rows = await db.query<{ exercise_id: string; score: number; at: string }>(
-        "SELECT DISTINCT ON (exercise_id) exercise_id, score, at FROM attempts WHERE person_id = $1 ORDER BY exercise_id, at DESC, id DESC",
+    /** The latest score of each Exercise the Student has attempted, by Exercise id, with when; null while Awaiting marking. */
+    async latestScores(personId: string): Promise<Map<string, { score: number | null; awaiting: boolean; aiMarked: boolean; at: string }>> {
+      const rows = await db.query<{ exercise_id: string; score: number; awaiting: boolean; ai_marked: boolean; at: string }>(
+        "SELECT DISTINCT ON (exercise_id) exercise_id, score, awaiting, ai_marked, at FROM attempts WHERE person_id = $1 ORDER BY exercise_id, at DESC, id DESC",
         [personId],
       );
-      return new Map(rows.map((r) => [r.exercise_id, { score: r.score, at: r.at }]));
+      return new Map(rows.map((r) => [r.exercise_id, { score: r.awaiting ? null : r.score, awaiting: r.awaiting, aiMarked: r.ai_marked, at: r.at }]));
     },
   };
   return api;
 }
+
+const partOf = (label: string, mark: number): Part => ({ label, correct: mark === 100, mark: mark === 100 ? "right" : mark === 50 ? "partly" : "wrong" });

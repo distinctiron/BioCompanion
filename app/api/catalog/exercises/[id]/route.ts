@@ -2,17 +2,19 @@ import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { exercises, QUESTIONS, type ExerciseError } from "@/exercises";
+import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
 import { inFactory } from "@/settings";
 
 /** The form's values, kept for a minute so the editor can show them again with the reason the save was refused. */
 const DRAFT_COOKIE = "exercise-draft";
+const PLAIN = ["modelAnswer", "title", "type", "instructions", "prompt", "points", "correct", "correctFeedback", "incorrectFeedback", "option"];
 const keep = (form: FormData) => {
   const one = (k: string) => text(form.get(k));
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
-    correctFeedback: one("correctFeedback"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)),
+    correctFeedback: one("correctFeedback"), modelAnswer: one("modelAnswer"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
     visualization: one("visualization"), rotate: one("rotate"), area: ["areaX", "areaY", "areaW", "areaH"].map(one), questions: questionsOf(form),
   }));
 };
@@ -23,6 +25,8 @@ function questionsOf(form: FormData) {
     options: form.getAll(`q${i}option`).map((o) => text(o)), correct: text(form.get(`q${i}correct`)),
   }));
 }
+/** Every field of the form but the few the editor handles itself, in order, for the type settings. */
+const fields = (form: FormData) => stringEntries(form, ["subject", "action", "module", "lesson"]);
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v : ""; }
 
 /**
@@ -52,7 +56,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const input = await x.input({
       visualization: form.get("visualization"), rotate: form.get("rotate"), areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
-      options: form.getAll("option"), correct: form.get("correct"), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
+      options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
     if (!input.ok) return refused(req, form, id, back, exercise?.id, input.error, inFactory(settings));
     if (exercise) {

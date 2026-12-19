@@ -12,6 +12,9 @@ import { teacherAccount, type Site, type TeacherAccount } from "./teacher-accoun
 import { CHECK_TEACHER_EMAIL } from "./check/seed";
 import { REQUEST_ORIGIN_HEADER } from "./request-origin";
 import { serverLog } from "./server/log";
+import { exercises } from "./exercises";
+import { shortAnswerMarker } from "./marking";
+import { assistant } from "./assistant";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -50,11 +53,23 @@ export async function siteOf(req: Request | Headers): Promise<Site> {
   return { origin: new URL(own).origin };
 }
 
+/** The Exercises, with short answers marked by the AI behind the Guard. */
+export async function exerciseStore() {
+  const { db, services } = await app();
+  return exercises(db, shortAnswerMarker(services.guarded.ai));
+}
+
+/** The Assistant, over the Guarded AI. */
+export async function assistantStore() {
+  const { db, services } = await app();
+  return assistant(db, services.guarded.ai, now);
+}
+
 export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
     const settings = readSettings();
     const db = settings.checkMode ? await openCheckDatabase() : await openPostgres(settings.databaseUrl!);
-    const services = outsideServices(settings);
+    const services = outsideServices(settings, undefined, db);
     if (settings.checkMode) await seedMedia(db, services.media, settings.sessionSecret);
     return { settings, db, services };
   })();

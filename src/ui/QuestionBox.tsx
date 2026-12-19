@@ -18,7 +18,7 @@ export function QuestionBox(props: {
   const { n: i, q, labels: t } = props;
   const [format, setFormat] = useState(q.format === "choice" ? "choice" : "true-false");
   return (
-    <fieldset className="question-box" aria-label={`${t.questionN} ${i + 1}`}>
+    <fieldset className="question-box">
       <legend>{t.questionN} {i + 1}</legend>
       <label className="field">{t.questionText}<input name={`q${i}text`} defaultValue={q.text} /></label>
       <label className="field">{t.formatField}
