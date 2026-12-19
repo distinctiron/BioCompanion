@@ -21,3 +21,17 @@ export async function teacherOrResponse(): Promise<Person | Response> {
   if (me.role !== "Teacher") return new Response("Only the Teacher may change the catalog", { status: 403 });
   return me;
 }
+
+/**
+ * For the Student pages that the Teacher may also open in Preview (`?preview=1`): the Student, or
+ * the Teacher when Preview was asked for. Preview is decided here, on the server, from who is
+ * signed in: a Student who asks for it is simply a Student, and gets the Student's pages (a Draft
+ * is not found). The Teacher without it gets "not found", as before.
+ */
+export async function studentOrPreview(preview: string | undefined): Promise<{ me: Person; preview: boolean }> {
+  const me = await signedInPerson();
+  if (!me) redirect("/login");
+  if (me.role === "Teacher" && preview === "1") return { me, preview: true };
+  if (me.role !== "Student") notFound();
+  return { me, preview: false };
+}

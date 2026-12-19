@@ -76,3 +76,14 @@ describe("short answers", () => {
     expect(r).toMatchObject({ awaiting: true });
   });
 });
+
+describe("short answers in Preview", () => {
+  it("are marked as a Student's would be, by the Model answer or the AI, and nothing is stored", async () => {
+    const { x, e, db, so } = await setup();
+    expect((await x.preview(e.id, { answer: "It makes ATP" }))?.result).toMatchObject({ score: 100, aiMarked: false });
+    so.ai.mainModelAnswers("partly");
+    expect((await x.preview(e.id, { answer: "Energy for the cell" }))?.result).toMatchObject({ score: 50, aiMarked: true, answer: "Energy for the cell" });
+    expect((await x.preview(e.id, { answer: "Call me on 12 34 56 78 90" }))?.result).toBe("blocked");
+    expect(await db.query("SELECT id FROM attempts")).toHaveLength(0);
+  });
+});
