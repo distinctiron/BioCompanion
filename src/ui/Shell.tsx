@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Person } from "../people";
-import { startPage } from "../app-context";
+import { app, startPage } from "../app-context";
+import { flags } from "../flags";
 import { labels } from "../i18n/server";
 import type { Labels } from "../i18n/labels";
 import { AppBar } from "./AppBar";
@@ -59,6 +60,8 @@ const TEACHER_MENU: NavItem[] = [
 export async function Shell({ person, active, children }: { person: Person; active: string; children: ReactNode }) {
   const { lang, t } = await labels(person);
   const menu = person.role === "Teacher" ? TEACHER_MENU : STUDENT_MENU;
+  // The Teacher's menu counts the Flags still waiting beside Flagged answers, as sketched; warning only while any wait.
+  const waiting = person.role === "Teacher" ? await flags((await app()).db).waitingCount() : null;
   return (
     <div className="shell">
       <AppBar lang={lang} person={person} home={startPage(person.role)} search={{ action: person.role === "Teacher" ? "/teacher/catalog" : "/catalog", label: t.searchSubjects }} />
@@ -71,6 +74,11 @@ export async function Shell({ person, active, children }: { person: Person; acti
                 <Link href={item.href} prefetch={false} className="nav-item" aria-current={item.href === active ? "page" : undefined}>
                   <NavIcon href={item.href} />
                   {t[item.key]}
+                  {item.href === "/teacher/flagged" && waiting !== null && (
+                    <span className={`badge nav-badge${waiting > 0 ? " warn" : ""}`} data-testid="flags-waiting" title={t.flagsWaiting}>
+                      {waiting}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

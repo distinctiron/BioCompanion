@@ -363,6 +363,10 @@ form > .page-head { margin-bottom: 0.5rem; }
 @media (max-width: 720px) { .appbar-search { display: none; } }
 .nav-item { display: flex; align-items: center; gap: 0.6rem; }
 .nav-icon { flex: none; }
+/* The count beside Flagged answers sits at the item's right edge. */
+.nav-item:has(.nav-badge) { white-space: nowrap; }
+.nav-badge { margin-left: auto; font-weight: 600; padding: 0 0.5rem; background: var(--surface); color: var(--muted); }
+.nav-badge.warn { background: var(--tint-accent); color: var(--text); border-color: transparent; }
 
 /* On a phone the four tiles stay a compact 2x2 grid instead of stacking full-width. */
 @media (max-width: 720px) {
