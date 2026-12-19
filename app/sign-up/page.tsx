@@ -51,7 +51,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
           </div>
         </>
       ) : (
-        <section className="card">
+        <section className="card form">
           <p className="field-error" role="alert">
             {t[checked.reason]}
           </p>

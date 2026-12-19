@@ -163,6 +163,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 
 /* Joining the Class and signing up */
 .public-column { width: 100%; max-width: 480px; display: grid; gap: 1.25rem; }
+.public-column .two > * { min-width: 0; }
+.public-column > * { min-width: 0; }
 .public-column > .login-head { margin-bottom: 0.25rem; }
 .row.center { justify-content: center; }
 .field-error { color: var(--text); background: var(--tint-accent); border-left: 3px solid var(--accent); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0; }
