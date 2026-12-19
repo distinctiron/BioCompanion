@@ -5,13 +5,12 @@ import { labels } from "@/i18n/server";
 import { catalog } from "@/catalog";
 import { PERIODS, type Period } from "@/class-progress";
 import { questionTrends, type Coverage } from "@/question-trends";
-import { CurriculumInsights } from "@/ui/CurriculumInsights";
 
 /**
  * QuestionQueue ("Question trends"): the Questions Students asked the Assistant, grouped by Subject, Lesson and theme
- * with how often each was asked, and the curriculum assistant. Question text is rendered as plain text; never who asked.
+ * with how often each was asked. Question text is rendered as plain text; never who asked.
  */
-export default async function QuestionQueuePage({ searchParams }: { searchParams: Promise<{ subject?: string; period?: string; draft?: string }> }) {
+export default async function QuestionQueuePage({ searchParams }: { searchParams: Promise<{ subject?: string; period?: string }> }) {
   const me = await requireRole("Teacher");
   const { t } = await labels(me);
   const { db } = await app();
@@ -28,7 +27,6 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
   const count = (n: number) => `${n} ${n === 1 ? t.trendsOneQuestion : t.trendsNQuestions}`;
   const subjectName = (s: string | null) => s ?? t.trendsNoSubject;
   const coverage: Record<Coverage, string> = { covered: t.trendsCovered, partly: t.trendsPartly, gap: t.trendsGap };
-  const problem = { blocked: t.trendsDraftBlocked, unavailable: t.trendsDraftUnavailable, "no-module": t.trendsDraftNoModule, "no-questions": t.trendsDraftNone }[query.draft ?? ""];
   return (
     <Shell person={me} active="/teacher/questions">
       <div className="page-head">
@@ -50,8 +48,7 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
         </form>
       </div>
       <p className="muted intro">{t.trendsIntro}</p>
-      {problem && <p role="alert" className="field-error">{problem}</p>}
-      <div className="stats" role="group" aria-label={t.trendsHeading}>
+      <div className="grid stats" role="group" aria-label={t.trendsHeading}>
         <div className="tile"><span className="muted">{t.trendsQuestionsAsked}</span><strong className="stat">{trends.total}</strong></div>
         <div className="tile"><span className="muted">{t.trendsMostAsked}</span><strong className="stat">{top ? themeName(top.theme) : "–"}</strong>{top && <span className="muted">{count(top.count)}</span>}</div>
         <div className="tile"><span className="muted">{t.trendsGaps}</span><strong className="stat">{gaps}</strong><span className="muted">{t.trendsGapsHint}</span></div>
@@ -87,13 +84,6 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
                 <li key={`${x.subject}-${x.theme}`} className="row-item theme-row">
                   <span className="row-text"><strong>{themeName(x.theme)}</strong> <span className="muted">{subjectName(x.subject)} · {count(x.count)}</span></span>
                   <span className={`badge ${x.coverage === "gap" ? "warn" : "ok"}`}>{coverage[x.coverage]}</span>
-                  {x.subjectId && x.theme !== null && (
-                    <form action="/api/curriculum/draft" method="post" className="inline">
-                      <input type="hidden" name="subject" value={x.subjectId} />
-                      <input type="hidden" name="theme" value={x.theme} />
-                      <button type="submit" className={`btn small ${x.coverage === "gap" ? "primary" : "ghost"}`} aria-label={`${t.trendsDraft}: ${x.theme}`}>{t.trendsDraft}</button>
-                    </form>
-                  )}
                 </li>
               ))}
             </ul>
@@ -111,18 +101,6 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
           </section>
         </>
       )}
-      <CurriculumInsights
-        subjectId={subjectId}
-        words={{
-          heading: t.trendsInsights, you: t.assistantYou, reply: t.assistantReply, thinking: t.assistantThinking, message: t.trendsMessage, placeholder: t.trendsPlaceholder, send: t.assistantSend,
-          couldNot: t.assistantCouldNot, paused: t.assistantPaused, blocked: t.trendsBlocked,
-          quick: [
-            { label: t.trendsSummarize, text: t.trendsSummarizeText },
-            { label: t.trendsGroup, text: t.trendsGroupText },
-            { label: t.trendsSuggest, text: t.trendsSuggestText },
-          ],
-        }}
-      />
     </Shell>
   );
 }

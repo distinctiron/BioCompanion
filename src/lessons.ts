@@ -2,7 +2,7 @@ import { newId, type Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
 import { exercises } from "./exercises";
 
-export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published"; drafted_by_assistant: boolean };
+export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published" };
 /** What a Student reads: the text as last published. */
 export type PublishedLesson = { id: string; module_id: string; subject_id: string; title: string; body: string };
 /** One block of Lesson text: an optional heading and a paragraph. Always plain text, never HTML. */
@@ -30,7 +30,7 @@ export function textBlocks(body: string): TextBlock[] {
 
 /** Lessons inside Modules: the Teacher's Draft and Published copies, and what a Student has opened. */
 export function lessons(db: Database) {
-  const cols = "id, module_id, title, body, position, status, drafted_by_assistant";
+  const cols = "id, module_id, title, body, position, status";
   const api = {
     isId: (id: string) => ID.test(id),
     input(p: { title: unknown; body: unknown }) {
@@ -38,27 +38,16 @@ export function lessons(db: Database) {
       return title ? { title, body: typeof p.body === "string" ? p.body : "" } : undefined;
     },
     /** Adds a Draft Lesson at the end of the Module; undefined when there is no such Module. */
-    async add(moduleId: string, p: { title: string; body: string }, opts: { draftedByAssistant?: boolean } = {}): Promise<Lesson | undefined> {
+    async add(moduleId: string, p: { title: string; body: string }): Promise<Lesson | undefined> {
       if (!ID.test(moduleId)) return undefined;
       return (
         await db.query<Lesson>(
-          `INSERT INTO lessons (id, module_id, title, body, position, drafted_by_assistant)
-           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1), $5
+          `INSERT INTO lessons (id, module_id, title, body, position)
+           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1)
            FROM modules m WHERE m.id = $2 RETURNING ${cols}`,
-          [newId(), moduleId, p.title.trim(), p.body, opts.draftedByAssistant === true],
+          [newId(), moduleId, p.title.trim(), p.body],
         )
       )[0];
-    },
-    /** The Module of the first Published Lesson of the Subject whose Published title is one of `titles`. */
-    async moduleOfPublished(subjectId: string, titles: string[]): Promise<string | undefined> {
-      if (!ID.test(subjectId) || titles.length === 0) return undefined;
-      return (
-        await db.query<{ module_id: string }>(
-          `SELECT l.module_id FROM lessons l JOIN modules m ON m.id = l.module_id
-           WHERE m.subject_id = $1 AND l.status = 'published' AND l.published_title = ANY($2) ORDER BY m.position, l.position LIMIT 1`,
-          [subjectId, titles],
-        )
-      )[0]?.module_id;
     },
     /**
      * Saves the working copy, and with publish, publishes it in the same statement. Without
@@ -88,7 +77,7 @@ export function lessons(db: Database) {
     async byModule(subjectId: string): Promise<Map<string, Lesson[]>> {
       const rows = ID.test(subjectId)
         ? await db.query<Lesson>(
-            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status, l.drafted_by_assistant FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
+            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
             [subjectId],
           )
         : [];
