@@ -73,3 +73,27 @@ const da: Labels = {
 
 export const LABELS: Record<Lang, Labels> = { en, da };
 export const isLang = (v: unknown): v is Lang => LANGUAGES.includes(v as Lang);
+
+/** The language picked on this device, from a Cookie header or document.cookie. */
+export function langFromCookies(cookieHeader: string): Lang | undefined {
+  for (const part of cookieHeader.split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === "lang" && isLang(value)) return value;
+  }
+  return undefined;
+}
+
+/**
+ * The chosen language: the signed-in person's, else the one picked on this device, else English.
+ * Finding the person may fail (the database is down); then the device's choice still holds, so
+ * the friendly message that follows comes in the right language.
+ */
+export async function languageOf(findPerson: () => Promise<{ language: Lang } | undefined>, fromDevice: string | undefined): Promise<Lang> {
+  try {
+    const person = await findPerson();
+    if (person) return person.language;
+  } catch {
+    // fall back to the device's choice
+  }
+  return isLang(fromDevice) ? fromDevice : "en";
+}

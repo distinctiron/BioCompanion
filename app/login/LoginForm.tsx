@@ -66,9 +66,8 @@ export function LoginForm({ lang }: { lang: Lang }) {
       <button type="submit" className="btn primary block" disabled={state.kind === "sending"}>
         {t.signIn}
       </button>
-      <a className="link" href="/forgot-password">
-        {t.forgotPassword}
-      </a>
+      {/* The sketch's "Forgot password?" has no page yet: ticket 06 builds the password reset and gives it one. */}
+      <span className="link">{t.forgotPassword}</span>
     </form>
   );
 }

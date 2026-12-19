@@ -10,6 +10,12 @@ test("Login has no way to make an account and no teacher button", async ({ page 
   await expect(page.getByRole("button", { name: /Continue as teacher/ })).toHaveCount(0);
 });
 
+test("Forgot password? does not lead to a page that does not exist yet", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByText("Forgot password?")).toBeVisible();
+  await expect(page.locator('a[href="/forgot-password"]')).toHaveCount(0);
+});
+
 test("when saving fails, a friendly message with Try again keeps what was typed", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill("ana@biology.example");
