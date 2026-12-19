@@ -51,18 +51,27 @@ export function safeNext(next: string | null, fallback: string): string {
   return next;
 }
 
+/**
+ * A redirect to a path on this app. The Location is the path alone, so the browser stays on
+ * the address it asked: behind a proxy, or asked as 127.0.0.1, the request's own URL names
+ * another host, and a session cookie set here would be left behind there.
+ */
+export function seeOther(path: string, headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: 303, headers: { ...headers, location: safeNext(path, "/") } });
+}
+
 /** A redirect that signs the person in. */
 export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
   const { settings } = await app();
   const cookie = sessionCookieHeader(sealSession(person.id, settings.sessionSecret), { https: isHttps(req), framed: inFactory(settings) });
-  return new Response(null, { status: 303, headers: { location: new URL(next, req.url).toString(), "set-cookie": cookie } });
+  return seeOther(next, { "set-cookie": cookie });
 }
 
 /** A redirect to the sign-in page that signs the person out. */
 export async function signOutResponse(req: Request): Promise<Response> {
   const { settings } = await app();
   const cookie = sessionCookieHeader("", { https: isHttps(req), framed: inFactory(settings), maxAge: 0 });
-  return new Response(null, { status: 303, headers: { location: new URL("/login", req.url).toString(), "set-cookie": cookie } });
+  return seeOther("/login", { "set-cookie": cookie });
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });

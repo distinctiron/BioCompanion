@@ -1,4 +1,4 @@
-import { app } from "@/app-context";
+import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { teacherOrResponse } from "@/ui/access";
 
@@ -11,5 +11,5 @@ export async function POST(req: Request) {
   const input = c.subjectInput({ title: form.get("title"), level: form.get("level") });
   if (!input) return new Response("A subject needs a title", { status: 400 });
   const s = await c.createSubject(input);
-  return Response.redirect(new URL(`/teacher/catalog/${s.id}`, req.url), 303);
+  return seeOther(`/teacher/catalog/${s.id}`);
 }

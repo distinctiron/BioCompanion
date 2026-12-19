@@ -1,4 +1,4 @@
-import { app } from "@/app-context";
+import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { teacherOrResponse } from "@/ui/access";
 
@@ -13,5 +13,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const back = String(form.get("subject") ?? "");
   const c = catalog((await app()).db);
   if (c.isId(id)) await c.moveModule(id, move);
-  return Response.redirect(new URL(c.isId(back) ? `/teacher/catalog/${back}` : "/teacher/catalog", req.url), 303);
+  return seeOther(c.isId(back) ? `/teacher/catalog/${back}` : "/teacher/catalog");
 }

@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { app } from "@/app-context";
+import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { teacherOrResponse } from "@/ui/access";
 
@@ -12,5 +12,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const s = c.isId(id) ? await c.publish(id) : undefined;
   if (!s) return new Response("Not found", { status: 404 });
   revalidatePath("/catalog", "layout");
-  return Response.redirect(new URL(`/teacher/catalog/${id}`, req.url), 303);
+  return seeOther(`/teacher/catalog/${id}`);
 }

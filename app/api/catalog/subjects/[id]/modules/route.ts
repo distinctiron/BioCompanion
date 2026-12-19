@@ -1,4 +1,4 @@
-import { app } from "@/app-context";
+import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { teacherOrResponse } from "@/ui/access";
 
@@ -13,5 +13,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const input = c.moduleInput({ name: form.get("name"), summary: form.get("summary") });
   if (!input) return new Response("A module needs a name", { status: 400 });
   await c.addModule(id, input);
-  return Response.redirect(new URL(`/teacher/catalog/${id}`, req.url), 303);
+  return seeOther(`/teacher/catalog/${id}`);
 }
