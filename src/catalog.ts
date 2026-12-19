@@ -65,6 +65,10 @@ export function catalog(db: Database) {
     async modules(subjectId: string): Promise<Module[]> {
       return db.query<Module>("SELECT id, subject_id, name, summary, position FROM modules WHERE subject_id = $1 ORDER BY position", [subjectId]);
     },
+    /** The Modules of every Subject, in order, in one query: for pages that show many Subjects at once. */
+    async allModules(): Promise<Module[]> {
+      return db.query<Module>("SELECT id, subject_id, name, summary, position FROM modules ORDER BY subject_id, position");
+    },
     async addModule(subjectId: string, p: { name: string; summary: string }): Promise<Module> {
       return (
         await db.query<Module>(

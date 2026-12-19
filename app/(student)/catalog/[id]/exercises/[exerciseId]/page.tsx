@@ -31,7 +31,7 @@ export default async function ExercisePage({ params, searchParams }: { params: P
       <div className="page-head">
         <h1>{t.exercise}: {exercise.title}</h1>
         <span className="spacer" />
-        <span className={`badge ${result ? "ok" : "warn"}`}>{result ? t.lessonDone : t.lessonNotStarted}</span>
+        <span className={`badge ${result ? "ok" : "warn"}`}>{result ? t.done : t.notStarted}</span>
       </div>
       <p><span className="badge info">{t.inModule} {module.name}{lesson ? ` · ${t.inLesson} ${lesson.title}` : ""}</span></p>
       {exercise.instructions && <p className="prose">{exercise.instructions}</p>}

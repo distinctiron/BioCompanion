@@ -16,6 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const result = await x.submit(me.id, id, { choice: text("choice"), reasoning: text("reasoning") });
   if (!result) return new Response("Not found", { status: 404 });
   const view = await x.forStudent(id);
-  const page = `/catalog/${view!.subject.id}/exercises/${id}`;
+  if (!view) return new Response("Not found", { status: 404 });
+  const page = `/catalog/${view.subject.id}/exercises/${id}`;
   return seeOther(result === "no-answer" ? `${page}?choose=1` : page);
 }

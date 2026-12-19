@@ -2,7 +2,7 @@ import type { Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
 import { exercises, type ExerciseType } from "./exercises";
 
-export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null };
+export type ExerciseProgress = { id: string; title: string; type: ExerciseType; done: boolean; score: number | null; at: string | null };
 export type LessonProgress = { id: string; title: string; done: boolean; exercises: ExerciseProgress[] };
 export type ModuleProgress = Module & { done: boolean; started: boolean; lessons: LessonProgress[]; exercises: ExerciseProgress[] };
 export type SubjectProgress = { subject: Subject; modules: ModuleProgress[]; done: boolean; percent: number };
@@ -14,18 +14,18 @@ export type SubjectProgress = { subject: Subject; modules: ModuleProgress[]; don
  */
 export async function studentProgress(db: Database, personId: string): Promise<SubjectProgress[]> {
   const ex = exercises(db);
-  const [subjects, visible, scores] = await Promise.all([catalog(db).published(), ex.visible(), ex.latestScores(personId)]);
+  const [subjects, visible, scores, allModules] = await Promise.all([catalog(db).published(), ex.visible(), ex.latestScores(personId), catalog(db).allModules()]);
   const lessons = await db.query<{ id: string; module_id: string; title: string; opened: boolean }>(
     `SELECT l.id, l.module_id, l.published_title AS title, (o.person_id IS NOT NULL) AS opened
      FROM lessons l LEFT JOIN lesson_opens o ON o.lesson_id = l.id AND o.person_id = $1
      WHERE l.status = 'published' ORDER BY l.position`,
     [personId],
   );
-  const exProgress = (e: (typeof visible)[number]): ExerciseProgress => ({ id: e.id, title: e.title, type: e.type, done: scores.has(e.id), score: scores.get(e.id)?.score ?? null });
+  const exProgress = (e: (typeof visible)[number]): ExerciseProgress => ({ id: e.id, title: e.title, type: e.type, done: scores.has(e.id), score: scores.get(e.id)?.score ?? null, at: scores.get(e.id)?.at ?? null });
   const out: SubjectProgress[] = [];
   for (const subject of subjects) {
     const modules: ModuleProgress[] = [];
-    for (const m of await catalog(db).modules(subject.id)) {
+    for (const m of allModules.filter((m) => m.subject_id === subject.id)) {
       const ls = lessons
         .filter((l) => l.module_id === m.id)
         .map<LessonProgress>((l) => {

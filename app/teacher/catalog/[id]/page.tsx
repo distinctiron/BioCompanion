@@ -1,14 +1,36 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
+import type { Labels } from "@/i18n/labels";
 import { app } from "@/app-context";
 import { catalog } from "@/catalog";
 import { lessons as lessonStore } from "@/lessons";
 import { formatDateTime } from "@/i18n/format";
-import Link from "next/link";
-import { exercises as exerciseStore, type Exercise } from "@/exercises";
-import { typeLabel } from "@/ui/ExerciseEditorPage";
+import { exercises as exerciseStore, TYPE_LABEL_KEY, type Exercise } from "@/exercises";
+
+/** A list of Exercises with the link that adds another. */
+function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subjectId: string; list: Exercise[]; label: string; addHref: string }) {
+  return (
+    <div className="ex-group" aria-label={label} role="group">
+      {list.length === 0 && <p className="muted">{t.noExercises}</p>}
+      {list.length > 0 && (
+        <ul className="rows" aria-label={label}>
+          {list.map((e) => (
+            <li key={e.id} className="row-item">
+              <Link className="link" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
+              <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
+              <span className="spacer" />
+              <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link className="btn ghost" href={addHref}>{t.addExercise}</Link>
+    </div>
+  );
+}
 
 /** CatalogEditor for one Subject: its title and Level, its Modules in order, and Publish. */
 export default async function EditSubjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,22 +47,6 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const exercisesOf = await x.byModule(id);
   const exerciseHistory = await x.history(id);
   const historyLabel: Record<string, string> = { "exercise-publish": t.historyPublish, "exercise-unpublish": t.historyUnpublish, "exercise-delete": t.historyDelete };
-  const ExerciseList = ({ list, label, addHref }: { list: Exercise[]; label: string; addHref: string }) => (
-    <div aria-label={label} role="group">
-      {list.length === 0 && <p className="muted">{t.noExercises}</p>}
-      <ul className="rows" aria-label={label}>
-        {list.map((e) => (
-          <li key={e.id} className="row-item">
-            <Link className="link" href={`/teacher/catalog/${id}/exercises/${e.id}`}>{e.title}</Link>
-            <span className="muted">{typeLabel(e.type)}</span>
-            <span className="spacer" />
-            <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
-          </li>
-        ))}
-      </ul>
-      <Link className="btn ghost" href={addHref}>{t.addExercise}</Link>
-    </div>
-  );
   const published = subject.status === "published";
   return (
     <Shell person={me} active="/teacher/catalog">
@@ -87,11 +93,11 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
         <section key={m.id} className="panel" aria-label={`${t.module} ${i + 1}: ${m.name}`}>
           <h2>{t.module} {i + 1}: {m.name}</h2>
           <h3>{t.exercises}</h3>
-          <ExerciseList list={(exercisesOf.get(m.id) ?? []).filter((e) => !e.lesson_id)} label={`${t.exercises}: ${m.name}`} addHref={`/teacher/catalog/${id}/exercises/new?module=${m.id}`} />
+          <ExerciseList t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => !e.lesson_id)} label={`${t.exercises}: ${m.name}`} addHref={`/teacher/catalog/${id}/exercises/new?module=${m.id}`} />
           <h3>{t.lessons}</h3>
           {ls.length === 0 && <p className="muted">{t.noLessons}</p>}
           {ls.map((l) => (
-            <div key={l.id}>
+            <div key={l.id} className="lesson-block">
             <form id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
               <input type="hidden" name="subject" value={id} />
               <div className="page-head">
@@ -108,7 +114,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                 <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
               </div>
             </form>
-            <ExerciseList list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={`${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
+            <ExerciseList t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={`${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
             </div>
           ))}
           <form className="form" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>

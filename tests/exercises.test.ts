@@ -32,6 +32,19 @@ describe("exercise input", () => {
 });
 
 describe("exercises", () => {
+  it("a chosen Lesson decides the Module: the two cannot disagree", async () => {
+    const { c, s, m, l, x } = await setup();
+    const other = await c.addModule(s.id, { name: "Other", summary: "" });
+    const lesson = (await l.add(m.id, { title: "ATP", body: "" }))!;
+    const input = (mc("Q") as { ok: true; value: never }).value;
+    const e = (await x.create({ moduleId: other.id, lessonId: lesson.id }, input))!;
+    expect(e.module_id).toBe(m.id);
+    expect(e.lesson_id).toBe(lesson.id);
+  });
+  it("saying why an Exercise is not accepted uses a label name, not a sentence", () => {
+    expect(mc("")).toEqual({ ok: false, error: "errNeedTitle" });
+    expect(mc("Q", { correct: undefined })).toEqual({ ok: false, error: "errNeedOneRight" });
+  });
   it("Students see Published Module Exercises only, never marked-correct options; Lesson Exercises come with the Lesson", async () => {
     const { s, m, l, x } = await setup();
     const input = (mc("Energy check") as { ok: true; value: never }).value;

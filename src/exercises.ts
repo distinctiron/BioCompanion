@@ -5,6 +5,19 @@ export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 /** The types this app can write and score so far; the others are built by later work. */
 export const BUILT_TYPES: ExerciseType[] = ["multiple-choice"];
 
+/** The label (in src/i18n/labels.ts) that names each Exercise type. */
+export const TYPE_LABEL_KEY = {
+  "quick-check": "typeQuickCheck",
+  "multiple-choice": "typeMultipleChoice",
+  "label-diagram": "typeLabelDiagram",
+  "short-answer": "typeShortAnswer",
+  ordering: "typeOrdering",
+  visualization: "typeVisualization",
+  simulation: "typeSimulation",
+} as const satisfies Record<ExerciseType, string>;
+/** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget";
+
 export type Option = { text: string; correct: boolean };
 /** The Teacher's view of an Exercise, Answer key included. Never sent to a Student. */
 export type Exercise = {
@@ -45,24 +58,28 @@ export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLS = "id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, status";
+/** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
+const VISIBLE = `SELECT e.id, e.module_id, e.lesson_id, e.title, e.type
+  FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
+  WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
  * An Exercise from raw form values. A multiple choice Exercise needs a title, a prompt, at least
  * two options and exactly one marked right option (`correct` is the slot number of the radio).
  */
-export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: ExerciseValue } | { ok: false; error: string } {
+export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError } {
   const title = str(raw.title);
   const type = str(raw.type) as ExerciseType;
-  if (!title) return { ok: false, error: "An exercise needs a title" };
-  if (!BUILT_TYPES.includes(type)) return { ok: false, error: "This exercise type cannot be written yet" };
+  if (!title) return { ok: false, error: "errNeedTitle" };
+  if (!BUILT_TYPES.includes(type)) return { ok: false, error: "errTypeNotBuilt" };
   const prompt = str(raw.prompt);
-  if (!prompt) return { ok: false, error: "An exercise needs a prompt" };
+  if (!prompt) return { ok: false, error: "errNeedPrompt" };
   const slots = (Array.isArray(raw.options) ? raw.options : []).map(str);
   const marked = str(raw.correct);
   const options = slots.map((text, i) => ({ text, correct: marked === String(i) })).filter((o) => o.text);
-  if (options.length < 2) return { ok: false, error: "A multiple choice exercise needs at least two options" };
-  if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "Mark exactly one option as the right one" };
+  if (options.length < 2) return { ok: false, error: "errNeedTwoOptions" };
+  if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "errNeedOneRight" };
   const points = Number.parseInt(str(raw.points) || "1", 10);
   return {
     ok: true,
@@ -96,7 +113,7 @@ export function exercises(db: Database) {
       if (target.lessonId) {
         if (!ID.test(target.lessonId)) return undefined;
         const l = (await db.query<{ module_id: string }>("SELECT module_id FROM lessons WHERE id = $1", [target.lessonId]))[0];
-        if (!l || (moduleId && moduleId !== l.module_id)) return undefined;
+        if (!l) return undefined; // the Lesson decides the Module: a Module sent with it is ignored
         moduleId = l.module_id;
       }
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
@@ -125,7 +142,7 @@ export function exercises(db: Database) {
     /** The Exercises of a Subject grouped under their Module id, oldest first: Teacher's view. */
     async byModule(subjectId: string): Promise<Map<string, Exercise[]>> {
       const rows = ID.test(subjectId)
-        ? await db.query<Exercise>(`SELECT e.id, e.module_id, e.lesson_id, e.title, e.type, e.instructions, e.prompt, e.points, e.options, e.correct_feedback, e.incorrect_feedback, e.status FROM exercises e JOIN modules m ON m.id = e.module_id WHERE m.subject_id = $1 ORDER BY e.created_at, e.id`, [subjectId])
+        ? await db.query<Exercise>(`SELECT ${COLS.replace(/(\w+)/g, "e.$1")} FROM exercises e JOIN modules m ON m.id = e.module_id WHERE m.subject_id = $1 ORDER BY e.created_at, e.id`, [subjectId])
         : [];
       const out = new Map<string, Exercise[]>();
       for (const e of rows) out.set(e.module_id, [...(out.get(e.module_id) ?? []), e]);
@@ -165,16 +182,18 @@ export function exercises(db: Database) {
     },
     /** Every Exercise a Student can open now, with no Answer key. */
     async visible(): Promise<VisibleExercise[]> {
-      return db.query<VisibleExercise>(
-        `SELECT e.id, e.module_id, e.lesson_id, e.title, e.type
-         FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
-         WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published') ORDER BY e.created_at, e.id`,
-      );
+      return db.query<VisibleExercise>(`${VISIBLE} ORDER BY e.created_at, e.id`);
+    },
+    /** One Exercise as a Student gets it, Answer key included, for scoring; undefined unless a Student can open it. */
+    async openable(id: string): Promise<Exercise | undefined> {
+      if (!ID.test(id)) return undefined;
+      const ok = (await db.query<VisibleExercise>(`${VISIBLE} AND e.id = $1`, [id]))[0];
+      return ok ? api.get(id) : undefined;
     },
     /** One Exercise as a Student gets it; undefined unless it is Published. Option texts only: no marks. */
     async forStudent(id: string): Promise<StudentExercise | undefined> {
-      if (!ID.test(id) || !(await api.visible()).some((v) => v.id === id)) return undefined;
-      const e = (await api.get(id))!;
+      const e = await api.openable(id);
+      if (!e) return undefined;
       const ctx = (
         await db.query<{ subject_id: string; subject: string; module: string; lesson: string | null }>(
           `SELECT s.id AS subject_id, s.title AS subject, m.name AS module, l.published_title AS lesson FROM modules m JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = $2 WHERE m.id = $1`,
@@ -194,8 +213,8 @@ export function exercises(db: Database) {
      * undefined when the Exercise is not one the Student can open.
      */
     async submit(personId: string, id: string, answer: { choice?: string; reasoning?: string }): Promise<AttemptResult | "no-answer" | undefined> {
-      if (!ID.test(id) || !(await api.visible()).some((v) => v.id === id)) return undefined;
-      const e = (await api.get(id))!;
+      const e = await api.openable(id);
+      if (!e) return undefined;
       const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
       if (chosen < 0 || chosen >= e.options.length) return "no-answer";
       const correct = e.options[chosen].correct;
@@ -215,13 +234,13 @@ export function exercises(db: Database) {
       if (!ID.test(id)) return undefined;
       const a = (
         await db.query<{ score: number; results: Part[]; reasoning: string }>(
-          `SELECT a.score, a.results, a.reasoning FROM attempts a JOIN exercises e ON e.id = a.exercise_id
-           WHERE a.person_id = $1 AND a.exercise_id = $2 ORDER BY a.at DESC, a.id DESC LIMIT 1`,
+          `SELECT score, results, reasoning FROM attempts WHERE person_id = $1 AND exercise_id = $2 ORDER BY at DESC, id DESC LIMIT 1`,
           [personId, id],
         )
       )[0];
       if (!a) return undefined;
-      const e = (await api.get(id))!;
+      const e = await api.get(id);
+      if (!e) return undefined;
       return { score: a.score, parts: a.results, feedback: a.score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: a.reasoning };
     },
     /** The latest score of each Exercise the Student has attempted, by Exercise id, with when. */

@@ -174,3 +174,32 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--brand); margin-botto
 .stat { font-family: var(--font-heading); font-size: 1.75rem; color: var(--brand); }
 .stats { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-bottom: 1.5rem; }
 .field select { width: 100%; }
+
+/* Review fixes: spacing, stats, progress, editor header and options */
+.panel > h3, .panel > .rows, .panel > .form, .panel > [role="group"], .panel > .lesson-form { margin-top: 0; }
+.panel h3 { margin: 1.25rem 0 0.5rem; }
+.panel .ex-group { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; }
+.panel .ex-group > .btn { justify-self: start; }
+.panel .lesson-block { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; display: grid; gap: 0.75rem; }
+.panel .lesson-block .lesson-form { border-top: 0; padding-top: 0; margin-top: 0; }
+.panel .lesson-block .page-head { margin-bottom: 0; }
+.panel .lesson-block .page-head h3 { margin: 0; }
+.panel > form.form:last-child { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+.head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem; }
+.page-head.tight { margin-bottom: 0.75rem; }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stats .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; grid-template-rows: 2.6rem auto; align-content: stretch; }
+.stats .tile > .muted { align-self: start; }
+@media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .stats .tile { grid-template-rows: auto auto; } }
+.toolbar { justify-content: flex-end; align-items: end; margin-bottom: 1rem; }
+progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--brand) 15%, var(--surface)); }
+progress::-webkit-progress-bar { background: color-mix(in srgb, var(--brand) 15%, var(--surface)); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--brand); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--brand); border-radius: 999px; }
+.group { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.group > .rows { margin-bottom: 0; }
+.row-item > .link { flex: 1 1 12rem; min-width: 0; }
+.row-item .badge { white-space: nowrap; }
+.option-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; align-items: end; gap: 0.75rem; }
+.option-row .check { height: 2.6rem; align-items: center; white-space: nowrap; }
+@media (max-width: 600px) { .option-row { grid-template-columns: 1fr; } .option-row .check { height: auto; } }

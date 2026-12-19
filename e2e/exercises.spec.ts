@@ -57,13 +57,14 @@ test("Add an interactive exercise (Teacher)", async ({ browser }) => {
   await teacher.getByLabel("Option A", { exact: true }).fill("Water");
   await teacher.getByLabel("Option B", { exact: true }).fill("Sunlight");
   await teacher.getByRole("button", { name: "Save draft" }).click();
-  await expect(teacher.getByText("Mark exactly one option as the right one")).toBeVisible();
-  await teacher.goBack();
+  // the save is refused with a message in the page, and what was typed is kept
+  await expect(teacher.locator(".alert.error")).toContainText("Mark exactly one option as the right one");
+  await expect(teacher.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(teacher.getByLabel("Exercise title")).toHaveValue("Root check");
+  await expect(teacher.getByLabel("Prompt")).toHaveValue("What do roots take up?");
+  await expect(teacher.getByLabel("Option A", { exact: true })).toHaveValue("Water");
+  await expect(teacher.getByLabel("Option B", { exact: true })).toHaveValue("Sunlight");
   await teacher.getByLabel("Right answer A").check();
-  await teacher.getByLabel("Option A", { exact: true }).fill("Water");
-  await teacher.getByLabel("Option B", { exact: true }).fill("Sunlight");
-  await teacher.getByLabel("Exercise title").fill("Root check");
-  await teacher.getByLabel("Prompt").fill("What do roots take up?");
   await teacher.getByRole("button", { name: "Save draft" }).click();
   await expect(teacher.getByRole("heading", { name: "Edit exercise: Root check" })).toBeVisible();
   await expect(teacher.getByText("Draft", { exact: true }).first()).toBeVisible();
@@ -146,6 +147,10 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   await expect(cell.getByRole("group", { name: "Module 2: Membranes" })).toContainText("Not started");
   await expect(student.getByTestId("completed")).toHaveText("2");
   await expect(student.getByTestId("average")).toHaveText("100%");
+  await expect(student.getByText("Subjects in progress")).toBeVisible();
+  await student.getByRole("combobox", { name: "Period" }).selectOption({ label: "This week" });
+  await student.getByRole("button", { name: "Show" }).click();
+  await expect(student.getByTestId("completed")).toHaveText("2");
   // phone width
   await student.setViewportSize({ width: 390, height: 800 });
   await expect(student.getByRole("heading", { name: "Your progress" })).toBeVisible();

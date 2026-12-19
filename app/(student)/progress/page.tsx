@@ -6,20 +6,33 @@ import { app } from "@/app-context";
 import { studentProgress } from "@/progress";
 
 /** Progress: the Student's own Scores, and what is Done per Subject, Module and Lesson. */
-export default async function ProgressPage() {
+export default async function ProgressPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   const me = await requireRole("Student");
   const { t } = await labels(me);
   const subjects = await studentProgress((await app()).db, me.id);
   const exerciseRows = subjects.flatMap((s) => s.modules.flatMap((m) => [...m.exercises, ...m.lessons.flatMap((l) => l.exercises)]));
-  const scored = exerciseRows.filter((e) => e.score !== null);
+  const q = await searchParams;
+  const period = q.period === "week" || q.period === "month" ? q.period : "all";
+  const since = period === "all" ? 0 : Date.now() - (period === "week" ? 7 : 30) * 86_400_000;
+  const scored = exerciseRows.filter((e) => e.score !== null && (!since || (e.at !== null && new Date(e.at).getTime() >= since)));
   const average = scored.length ? Math.round(scored.reduce((n, e) => n + (e.score ?? 0), 0) / scored.length) : null;
   return (
     <Shell person={me} active="/progress">
       <div className="page-head"><h1>{t.yourProgress}</h1></div>
+      <form method="get" className="toolbar row">
+        <label className="field">{t.periodLabel}
+          <select name="period" defaultValue={period} aria-label={t.periodLabel}>
+            <option value="week">{t.periodThisWeek}</option>
+            <option value="month">{t.periodThisMonth}</option>
+            <option value="all">{t.periodAllTime}</option>
+          </select>
+        </label>
+        <button type="submit" className="btn ghost small">{t.showPeriod}</button>
+      </form>
       <div className="grid stats">
         <div className="tile"><span className="muted">{t.exercisesCompleted}</span><strong className="stat" data-testid="completed">{scored.length}</strong></div>
         <div className="tile"><span className="muted">{t.averageScore}</span><strong className="stat" data-testid="average">{average === null ? "–" : `${average}%`}</strong></div>
-        <div className="tile"><span className="muted">{t.subjectsDone}</span><strong className="stat" data-testid="subjects-done">{subjects.filter((s) => s.done).length}</strong></div>
+        <div className="tile"><span className="muted">{t.subjectsInProgress}</span><strong className="stat" data-testid="subjects-in-progress">{subjects.filter((s) => !s.done && s.modules.some((m) => m.started)).length}</strong></div>
       </div>
       <h2>{t.exercisesBySubject}</h2>
       {subjects.length === 0 && <p className="muted">{t.noProgressYet}</p>}
@@ -43,7 +56,7 @@ export default async function ProgressPage() {
                   <li key={l.id} className="row-item">
                     <Link href={`/catalog/${s.subject.id}/lessons/${l.id}`} className="link">{t.lesson}: {l.title}</Link>
                     <span className="spacer" />
-                    <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.lessonDone : t.lessonNotStarted}</span>
+                    <span className={`badge ${l.done ? "ok" : "warn"}`}>{l.done ? t.done : t.notStarted}</span>
                   </li>
                 ))}
                 {[...m.exercises, ...m.lessons.flatMap((l) => l.exercises)].map((e) => (

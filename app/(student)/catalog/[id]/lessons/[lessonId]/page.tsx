@@ -25,7 +25,7 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
       <div className="page-head">
         <h1>{lesson.title}</h1>
         <span className="spacer" />
-        <span className={`badge ${progress?.done ? "ok" : "warn"}`}>{progress?.done ? t.lessonDone : t.moduleInProgress}</span>
+        <span className={`badge ${progress?.done ? "ok" : "warn"}`}>{progress?.done ? t.done : t.inProgress}</span>
       </div>
       <article className="panel lesson-content" aria-label={t.lessonText}>
         {textBlocks(lesson.body).map((b, i) => (
@@ -43,7 +43,7 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
               <li key={e.id} className="row-item">
                 <span>{t.exercise}: {e.title}</span>
                 <span className="spacer" />
-                <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.lessonDone} · ${e.score}%` : t.lessonNotStarted}</span>
+                <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.done} · ${e.score}%` : t.notStarted}</span>
                 <Link href={`/catalog/${id}/exercises/${e.id}`} className="btn primary">{t.startExercise}</Link>
               </li>
             ))}
