@@ -147,7 +147,7 @@ test("threat: after the code is reset, the old invite link shows that the code i
   await expect(student.locator("main").getByRole("alert")).toContainText("This class code is no longer valid");
 });
 
-test("a Student signs in on Login with email and password; Login offers no new account and no teacher access", async ({ page, browser }) => {
+test("a Student signs in on Login with email and password; Login links to joining a class but offers no teacher access", async ({ page, browser }) => {
   const link = await openJoiningAndGetInviteLink(page);
   const student = await visitor(browser);
   const email = newEmail();
@@ -158,7 +158,7 @@ test("a Student signs in on Login with email and password; Login offers no new a
   await student.goto("/sign-out");
 
   await expect(student.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  await expect(student.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+  await expect(student.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/join");
   await expect(student.getByText("Continue as teacher")).toHaveCount(0);
   await student.getByLabel("Email").fill(email);
   await student.getByLabel("Password").fill("not-my-password");

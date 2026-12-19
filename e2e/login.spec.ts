@@ -41,3 +41,10 @@ test("Login fits a phone screen", async ({ page }) => {
   expect(width).toBeLessThanOrEqual(375);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeInViewport();
 });
+
+test("Login leads to joining a class for new people", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByText("New to Biology Companion?")).toBeVisible();
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/join/);
+});
