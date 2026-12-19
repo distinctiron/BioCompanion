@@ -41,3 +41,12 @@ describe("the check inbox when another bundle built the app", () => {
     expect((await checkInbox())?.map((m) => m.subject)).toEqual(["Set up your passkey"]);
   });
 });
+
+describe("the check AI route", () => {
+  it("outside check mode it answers 404 to GET and to POST, and switches nothing off", async () => {
+    const { checkAi } = await import("@/check/ai");
+    withEnv(live);
+    expect((await checkAi(new Request("http://localhost/__check/ai"))).status).toBe(404);
+    expect((await checkAi(new Request("http://localhost/__check/ai", { method: "POST", body: JSON.stringify({ main: "down" }) }))).status).toBe(404);
+  });
+});

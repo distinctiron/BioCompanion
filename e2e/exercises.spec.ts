@@ -43,7 +43,7 @@ test("Add an interactive exercise (Teacher)", async ({ browser }) => {
   const type = teacher.getByRole("combobox", { name: /^Type/ });
   await expect(type.locator("option")).toHaveText([
     "Quick knowledge check", "Multiple choice", "Label the diagram", "Short answer",
-    "Ordering", "Visualization-based (not available yet)", "Simulation (not available yet)",
+    "Ordering", "Visualization-based", "Simulation (not available yet)",
   ]);
   await type.selectOption({ label: "Multiple choice" });
   await teacher.getByLabel("Exercise title").fill("Root check");

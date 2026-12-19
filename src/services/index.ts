@@ -62,7 +62,7 @@ export function outsideServices(settings: Settings, fetchFn: Fetch = (u, i) => f
       );
   // Built on first use, so a caller that never marks anything needs no database client for the Guard's records.
   let built: GuardedServices | undefined;
-  const guarded = { get ai() { return (built ??= makeGuarded()).ai; }, get email() { return (built ??= makeGuarded()).email; }, get storage() { return (built ??= makeGuarded()).storage; }, guardBlockCounts: () => (built ??= makeGuarded()).guardBlockCounts() } as GuardedServices;
+  const guarded = { get ai() { return (built ??= makeGuarded()).ai; }, get email() { return (built ??= makeGuarded()).email; }, get storage() { return (built ??= makeGuarded()).storage; }, get check() { return (built ??= makeGuarded()).check; }, guardBlockCounts: () => (built ??= makeGuarded()).guardBlockCounts() } as GuardedServices;
   if (settings.checkMode) {
     const outbox = logMailer();
     return { guarded, email: outbox, media: memoryMedia(), ai: cannedAi(), checkMail: () => outbox.sent() };

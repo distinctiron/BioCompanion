@@ -2,7 +2,7 @@ import { type ServerLog, serverLog } from "../log";
 import { BlobStorage } from "./blob-storage";
 import { Outbox } from "./email";
 import { GatewayAi } from "./gateway-ai";
-import { createOutside } from "./outside";
+import { createOutside, type Outside } from "./outside";
 import { PostgresRecords, type SqlClient } from "./postgres-records";
 import { MemoryRecords } from "./records";
 import { ResendEmail } from "./resend-email";
@@ -19,20 +19,24 @@ type Env = Record<string, string | undefined>;
  *
  * `db` is the app's Postgres client, where the Guard block counts and alert state live.
  */
-export function outsideServices(env: Env, deps: { log?: ServerLog; db?: SqlClient } = {}) {
+export function outsideServices(env: Env, deps: { log?: ServerLog; db?: SqlClient } = {}): Outside & { check?: CheckHandles } {
   const log = deps.log ?? serverLog();
 
   if (env.FACTORY_CHECK === "1") {
-    return createOutside(
+    const gateway = new StandInAi();
+    const lines: string[] = [];
+    const checkLog = deps.log ?? serverLog((line) => (console.log(line), lines.push(line)));
+    const outside = createOutside(
       {
-        gateway: new StandInAi(),
+        gateway,
         email: new Outbox((line) => console.log(line)),
         storage: new MemoryStorage(),
         records: deps.db ? new PostgresRecords(deps.db) : new MemoryRecords(),
-        log,
+        log: checkLog,
       },
       { teacherEmail: "teacher@example.org" },
     );
+    return { ...outside, check: { ai: gateway, logLines: () => [...lines] } };
   }
 
   const missing = [
@@ -55,5 +59,8 @@ export function outsideServices(env: Env, deps: { log?: ServerLog; db?: SqlClien
     { teacherEmail: env.TEACHER_EMAIL! },
   );
 }
+
+/** Check mode only: the stand-in AI to script and read, and the server log lines the Guarded AI wrote. */
+export type CheckHandles = { ai: StandInAi; logLines: () => string[] };
 
 export type OutsideServices = ReturnType<typeof outsideServices>;

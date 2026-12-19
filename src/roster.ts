@@ -14,8 +14,9 @@ export function roster(db: Database) {
       );
       return rows.map((r) => ({ id: r.id, name: r.name, joinedAt: new Date(r.created_at), lastActiveAt: r.last_active_at && new Date(r.last_active_at) }));
     },
-    async markActive(personId: string): Promise<void> {
-      await db.query("UPDATE people SET last_active_at = now() WHERE id = $1", [personId]);
+    /** Notes that the person used the app at `at` (now by default); My account counts 12 months unused from it. */
+    async markActive(personId: string, at: Date = new Date()): Promise<void> {
+      await db.query("UPDATE people SET last_active_at = $2 WHERE id = $1", [personId, at]);
     },
   };
 }

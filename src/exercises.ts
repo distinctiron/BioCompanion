@@ -1,11 +1,12 @@
 import { newId, type Database } from "./db/database";
+import type { Kind } from "./media";
 import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
 import { normal, type ShortAnswerMarker } from "./marking";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 /** The types this app can write and score so far; the others are built by later work. */
-export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering"];
+export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization"];
 
 /** The label (in src/i18n/labels.ts) that names each Exercise type. */
 export const TYPE_LABEL_KEY = {
@@ -18,9 +19,15 @@ export const TYPE_LABEL_KEY = {
   simulation: "typeSimulation",
 } as const satisfies Record<ExerciseType, string>;
 /** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
-export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedQuestions" | "errQuestionIncomplete" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer";
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer";
 
 export type Option = { text: string; correct: boolean };
+/** The area the Teacher marked on an image or 3D model, as fractions of its width and height. */
+export type Area = { x: number; y: number; w: number; h: number };
+/** A question placed beside a Visualization: true or false (`truth` is the right one) or pick one (the right option is marked). */
+export type Question = { text: string; format: "true-false" | "choice"; truth: boolean; options: Option[] };
+/** How many questions may sit beside a Visualization. */
+export const QUESTIONS = 3;
 /** What an Exercise says and how it is scored, Answer key included. */
 type Content = {
   title: string;
@@ -34,6 +41,11 @@ type Content = {
   model_answer: string;
   correct_feedback: string;
   incorrect_feedback: string;
+  visualization_id: string | null;
+  area: Area | null;
+  questions: Question[];
+  /** Whether Students can rotate the 3D model; false for anything else. */
+  rotate: boolean;
 };
 type Tied = { id: string; module_id: string; lesson_id: string | null };
 /**
@@ -54,10 +66,19 @@ export type ExerciseValue = {
   modelAnswer: string;
   correctFeedback: string;
   incorrectFeedback: string;
+  visualizationId: string | null;
+  area: Area | null;
+  questions: Question[];
+  rotate: boolean;
 };
+/** A question as a Student gets it: its text and the option texts of a pick-one, nothing that says which is right. */
+export type StudentQuestion = { text: string; format: Question["format"]; options?: string[]; choices?: string[] };
 /** What a Student is given: the question and the option texts, nothing that says which is right. */
 export type StudentExercise = {
-  exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[] } & StudentSettings;
+  exercise: { id: string; title: string; type: ExerciseType; instructions: string; prompt: string; points: number; options: string[];
+    visualization: { id: string; kind: Kind; clickable: boolean; rotate: boolean } | null;
+    questions: StudentQuestion[];
+  } & Omit<StudentSettings, "questions">;
   subject: { id: string; title: string };
   module: { id: string; name: string };
   lesson: { id: string; title: string } | null;
@@ -66,28 +87,100 @@ export type Part = { label: string; correct: boolean; mark?: "right" | "partly" 
 /** score is null while the Attempt is Awaiting marking (it still counts as Done). */
 export type AttemptResult = { score: number | null; parts: Part[]; feedback: string; reasoning: string; aiMarked: boolean; awaiting: boolean; answer?: string };
 export type VisibleExercise = { id: string; module_id: string; lesson_id: string | null; title: string; type: ExerciseType };
+/** A Student's latest Attempt at an Exercise; `attempts` is how many they made. */
+export type LatestAttempt = { exercise_id: string; person_id: string; score: number; attempts: number };
+/** A span of time: from `since` (when given) up to, not including, `until` (when given). */
+export type Window = { since?: Date; until?: Date };
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The working copy as one value: what a publish stores as the published copy. */
 const COPY = `jsonb_build_object('title', title, 'type', type, 'instructions', instructions, 'prompt', prompt, 'points', points,
-  'options', options, 'settings', settings, 'model_answer', model_answer, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback)`;
-const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, model_answer, correct_feedback, incorrect_feedback, status,
+  'options', options, 'settings', settings, 'model_answer', model_answer, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback,
+  'visualization_id', visualization_id, 'area', area, 'questions', questions, 'rotate', rotate)`;
+const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, settings, model_answer, correct_feedback, incorrect_feedback, visualization_id, area, questions, rotate, status,
   (status = 'published' AND published IS DISTINCT FROM ${COPY}) AS changed`;
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
 const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
 /** An answer as the browser sends it: the chosen option, a short answer's text, or the other types' fields; and the reasoning. */
-export type Answer = { choice?: string; answer?: string; reasoning?: string; fields?: Record<string, string> };
+export type Answer = { choice?: string; answer?: string; reasoning?: string; fields?: Record<string, string>; click?: { x: number; y: number }; answers?: (string | undefined)[] };
 /** What an Attempt keeps of the answer. */
-type Given = { choice: number } | { text: string } | Record<string, string>;
+type Given = { choice: number } | { text: string } | Record<string, unknown>;
+/** The parts of a visualization-based Attempt, or undefined when the click or an answer asked for is missing. */
+function scoreVisualization(e: Content, answer: { click?: { x: number; y: number }; answers?: (string | undefined)[] }) {
+  const parts: Part[] = [];
+  const given: Record<string, unknown> = {};
+  if (e.area) {
+    const c = answer.click;
+    if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y) || c.x < 0 || c.x > 1 || c.y < 0 || c.y > 1) return undefined;
+    const { x, y, w, h } = e.area;
+    parts.push({ label: e.prompt, correct: c.x >= x && c.x <= x + w && c.y >= y && c.y <= y + h });
+    given.click = c;
+  }
+  const answers: (string | number)[] = [];
+  for (const [i, q] of e.questions.entries()) {
+    const a = answer.answers?.[i];
+    if (q.format === "true-false") {
+      if (a !== "true" && a !== "false") return undefined;
+      parts.push({ label: q.text, correct: (a === "true") === q.truth });
+      answers.push(a);
+    } else {
+      const n = /^\d+$/.test(a ?? "") ? Number(a) : -1;
+      if (n < 0 || n >= q.options.length) return undefined;
+      parts.push({ label: q.text, correct: q.options[n].correct });
+      answers.push(n);
+    }
+  }
+  given.answers = answers;
+  return parts.length ? { parts, given } : undefined;
+}
+
+/** How many Attempts Awaiting marking one pass of the marking job takes. */
+const MARK_BATCH = 50;
+const NO_VIZ = { visualizationId: null, area: null, questions: [], rotate: false };
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
+/** The marked area from its four raw values (x, y, width, height): inside the picture and not empty, else undefined. */
+export function areaInput(values: unknown[]): Area | undefined {
+  const [x, y, w, h] = values.map((v) => (str(v) === "" ? Number.NaN : Number(str(v))));
+  const ok = [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.005 && h > 0.005 && x + w <= 1.0001 && y + h <= 1.0001;
+  return ok ? { x, y, w, h } : undefined;
+}
+
+/** The questions beside a Visualization from raw values; a slot with nothing in it is left out. */
+function questionsInput(raw: unknown): Question[] | undefined {
+  const out: Question[] = [];
+  for (const q of (Array.isArray(raw) ? raw : []).slice(0, QUESTIONS) as Record<string, unknown>[]) {
+    const text = str(q?.text);
+    const options = (Array.isArray(q?.options) ? (q.options as unknown[]) : []).map(str);
+    if (!text && !options.some(Boolean)) continue;
+    if (!text) return undefined;
+    if (str(q.format) === "choice") {
+      const marked = str(q.correct);
+      const list = options.map((o, i) => ({ text: o, correct: marked === String(i) })).filter((o) => o.text);
+      if (list.length < 2 || list.filter((o) => o.correct).length !== 1) return undefined;
+      out.push({ text, format: "choice", truth: false, options: list });
+    } else {
+      if (!["true", "false"].includes(str(q.truth))) return undefined;
+      out.push({ text, format: "true-false", truth: str(q.truth) === "true", options: [] });
+    }
+  }
+  return out;
+}
+
+/** An Exercise of any type but a visualization-based one (which needs the library: see `exercises().input`). */
+export const exerciseInput = (raw: Record<string, unknown>): ExerciseInput => parse(raw, undefined);
+export type ExerciseInput = { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError };
 /**
  * An Exercise from raw form values. A multiple choice Exercise needs a title, a prompt, at least
  * two options and exactly one marked right option (`correct` is the slot number of the radio).
+ * A visualization-based one needs a title, a prompt and a Visualization in the library (`kind` is
+ * what the library says it is, undefined when it is not there); an image or 3D model also a marked
+ * area, and a video at least one question beside it; every question needs its right answer marked.
+ * Only a 3D model can be rotated (`rotate` "on").
  */
-export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: ExerciseValue } | { ok: false; error: ExerciseError } {
+function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseInput {
   const title = str(raw.title);
   const type = str(raw.type) as ExerciseType;
   if (!title) return { ok: false, error: "errNeedTitle" };
@@ -104,20 +197,30 @@ export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: 
     correctFeedback: str(raw.correctFeedback),
     incorrectFeedback: str(raw.incorrectFeedback),
   };
+  if (type === "visualization") {
+    const visualizationId = str(raw.visualization);
+    if (!ID.test(visualizationId) || !kind) return { ok: false, error: "errNeedVisualization" };
+    const area = kind === "video" ? undefined : areaInput([raw.areaX, raw.areaY, raw.areaW, raw.areaH]);
+    if (kind !== "video" && !area) return { ok: false, error: "errNeedArea" };
+    const questions = questionsInput(raw.questions);
+    if (!questions) return { ok: false, error: "errQuestionIncomplete" };
+    if (!area && !questions.length) return { ok: false, error: "errNeedQuestion" };
+    return { ok: true, value: { ...common, options: [], settings: {}, modelAnswer: "", visualizationId, area: area ?? null, questions, rotate: kind === "model" && str(raw.rotate) === "on" } };
+  }
   if (type === "short-answer") {
     const modelAnswer = str(raw.modelAnswer);
-    return modelAnswer ? { ok: true, value: { ...common, options: [], settings: {}, modelAnswer } } : { ok: false, error: "errNeedModelAnswer" };
+    return modelAnswer ? { ok: true, value: { ...common, options: [], settings: {}, modelAnswer, ...NO_VIZ } } : { ok: false, error: "errNeedModelAnswer" };
   }
   if (type !== "multiple-choice") {
     const parsed = parseSettings(type, (raw.fields ?? {}) as Fields);
-    return parsed.ok ? { ok: true, value: { ...common, options: [], settings: parsed.settings, modelAnswer: "" } } : parsed;
+    return parsed.ok ? { ok: true, value: { ...common, options: [], settings: parsed.settings, modelAnswer: "", ...NO_VIZ } } : parsed;
   }
   const slots = (Array.isArray(raw.options) ? raw.options : []).map(str);
   const marked = str(raw.correct);
   const options = slots.map((text, i) => ({ text, correct: marked === String(i) })).filter((o) => o.text);
   if (options.length < 2) return { ok: false, error: "errNeedTwoOptions" };
   if (options.filter((o) => o.correct).length !== 1) return { ok: false, error: "errNeedOneRight" };
-  return { ok: true, value: { ...common, options, settings: {}, modelAnswer: "" } };
+  return { ok: true, value: { ...common, options, settings: {}, modelAnswer: "", ...NO_VIZ } };
 }
 
 /**
@@ -128,13 +231,18 @@ export function exerciseInput(raw: Record<string, unknown>): { ok: true; value: 
 export function exercises(db: Database, mark?: ShortAnswerMarker) {
   const audit = (item: string, subjectId: string | null, action: string) =>
     db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), item, subjectId, action]);
+  const kindOf = async (vizId: string) =>
+    ID.test(vizId) ? (await db.query<{ kind: Kind }>("SELECT kind FROM visualizations WHERE id = $1", [vizId]))[0]?.kind : undefined;
   const subjectOf = async (moduleId: string) => (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [moduleId]))[0]?.subject_id ?? null;
   /** One row of the attempts table, as written. */
   type AttemptRow = { personId: string; exerciseId: string; answers: Given; score: number; parts: Part[]; reasoning: string; awaiting: boolean; aiMarked: boolean };
-  const storeAttempt = (r: AttemptRow) =>
-    db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
+  const storeAttempt = async (r: AttemptRow) => {
+    // A retry withdraws the open Flag on the earlier Attempts.
+    await db.query("DELETE FROM flags WHERE status = 'waiting' AND attempt_id IN (SELECT id FROM attempts WHERE person_id = $1 AND exercise_id = $2)", [r.personId, r.exerciseId]);
+    return db.query("INSERT INTO attempts (id, person_id, exercise_id, answers, score, results, reasoning, awaiting, ai_marked) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9)", [
       newId(), r.personId, r.exerciseId, JSON.stringify(r.answers), r.score, JSON.stringify(r.parts), r.reasoning, r.awaiting, r.aiMarked,
     ]);
+  };
   /**
    * Scores an answer against an Exercise's Answer key (the published copy for a Student, the working
    * copy in Preview) and saves nothing: the one marking code both use. Multiple choice from the chosen
@@ -156,7 +264,12 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     }
     let parts: Part[];
     let given: Given;
-    if (e.type === "multiple-choice") {
+    if (e.type === "visualization") {
+      const scored = scoreVisualization(e, answer);
+      if (!scored) return "no-answer";
+      parts = scored.parts;
+      given = scored.given;
+    } else if (e.type === "multiple-choice") {
       const chosen = /^\d+$/.test(answer.choice ?? "") ? Number(answer.choice) : -1;
       if (chosen < 0 || chosen >= e.options.length) return "no-answer";
       parts = [{ label: e.prompt, correct: e.options[chosen].correct }];
@@ -180,15 +293,80 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
         [e.module_id, e.lesson_id],
       )
     )[0];
+    const kind = e.visualization_id ? await kindOf(e.visualization_id) : undefined;
     return {
-      exercise: { id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text), ...studentSettings(e.id, e.type, e.settings ?? {}) },
+      exercise: {
+        id: e.id, title: e.title, type: e.type, instructions: e.instructions, prompt: e.prompt, points: e.points, options: e.options.map((o) => o.text),
+        visualization: kind && e.visualization_id
+          ? { id: e.visualization_id, kind, clickable: kind !== "video" && !!e.area, rotate: kind === "model" && e.rotate === true }
+          : null,
+        questions: (e.questions ?? []).map((q) => ({ text: q.text, format: q.format, options: q.options.map((o) => o.text) })),
+        ...studentSettings(e.id, e.type, e.settings ?? {}),
+      },
       subject: { id: ctx.subject_id, title: ctx.subject },
       module: { id: e.module_id, name: ctx.module },
       lesson: e.lesson_id ? { id: e.lesson_id, title: ctx.lesson ?? "" } : null,
     };
   };
+  /** The parts of an Attempt's stored answers, scored against the Answer key; "no-answer" when they do not fit it. */
+  const scoreGiven = (e: PublishedExercise, answers: AttemptRow["answers"]): Part[] | "no-answer" => {
+    if (e.type === "multiple-choice") {
+      const chosen = (answers as { choice?: number }).choice;
+      const option = typeof chosen === "number" ? e.options[chosen] : undefined;
+      return option ? [{ label: e.prompt, correct: option.correct }] : "no-answer";
+    }
+    if (e.type === "visualization") {
+      const a = answers as { click?: { x: number; y: number }; answers?: unknown[] };
+      return scoreVisualization(e, { click: a.click, answers: (a.answers ?? []).map(String) })?.parts ?? "no-answer";
+    }
+    return scoreParts(e.id, e.type, e.settings ?? {}, answers as Record<string, string>);
+  };
+  /** Each part is worth the same: the score is the share of parts right. */
+  const share = (parts: Part[]) => Math.round((100 * parts.filter((p) => p.correct).length) / parts.length);
+  /**
+   * A correction was published: the earlier Attempts are marked again against the new Answer key,
+   * and the Scores follow. Short answers are re-marked only when the Model answer changed: one equal
+   * to the new Model answer is right at once; the others go back to the Guard and the AI, Awaiting
+   * marking until done, and an open Flag on them is withdrawn (it was about the old mark). An Attempt
+   * whose Flag the Teacher decided keeps that mark. `before` is the copy Students had; undefined or
+   * of another type, there is nothing to compare, and the Attempts stay as they are.
+   */
+  const remark = async (before: Content | undefined, e: PublishedExercise) => {
+    if (!before || before.type !== e.type) return;
+    const rows = await db.query<{ id: string; answers: AttemptRow["answers"] }>(
+      `SELECT a.id, a.answers FROM attempts a WHERE a.exercise_id = $1
+         AND NOT EXISTS (SELECT 1 FROM flags f WHERE f.attempt_id = a.id AND f.status <> 'waiting') ORDER BY a.at, a.id`,
+      [e.id],
+    );
+    let toMark = false;
+    for (const a of rows) {
+      if (e.type === "short-answer") {
+        const text = (a.answers as { text?: string }).text ?? ""; // no text: the Guard blocked it later, nothing is kept to mark
+        if (!text || normal(before.model_answer) === normal(e.model_answer)) continue;
+        const exact = normal(text) === normal(e.model_answer);
+        const parts = [partOf(e.prompt, exact ? 100 : 0)];
+        await db.query("DELETE FROM flags WHERE attempt_id = $1 AND status = 'waiting'", [a.id]);
+        await db.query("UPDATE attempts SET score = $2, results = $3::jsonb, awaiting = $4, ai_marked = false WHERE id = $1", [a.id, exact ? 100 : 0, JSON.stringify(parts), !exact]);
+        toMark ||= !exact;
+        continue;
+      }
+      // An answer the new key has no place for (a removed option) is wrong.
+      const parts = scoreGiven(e, a.answers);
+      if (parts === "no-answer" && e.type !== "multiple-choice") continue;
+      const now = parts === "no-answer" ? [{ label: e.prompt, correct: false }] : parts;
+      await db.query("UPDATE attempts SET score = $2, results = $3::jsonb WHERE id = $1", [a.id, share(now), JSON.stringify(now)]);
+    }
+    // Marking as many as one pass takes; what the AI could not take now is left for the scheduled job.
+    if (toMark) for (let pass = 0; pass < 4 && (await api.markAwaiting()) === MARK_BATCH; pass++);
+  };
+  /** The copy Students had before a publish, if the Exercise was ever published. */
+  const publishedCopy = async (id: string) => (await db.query<{ published: Content | null }>("SELECT published FROM exercises WHERE id = $1", [id]))[0]?.published ?? undefined;
   const api = {
     isId: (id: string) => ID.test(id),
+    /** An Exercise from raw form values, checked against the Visualization it names as the library has it (see parse). */
+    async input(raw: Record<string, unknown>): Promise<ExerciseInput> {
+      return parse(raw, str(raw.type) === "visualization" ? await kindOf(str(raw.visualization)) : undefined);
+    },
     /** Adds a Draft Exercise to a Module, or to one of its Lessons; undefined when either is not found or they do not match. */
     async create(target: { moduleId?: string; lessonId?: string }, v: ExerciseValue): Promise<Exercise | undefined> {
       let moduleId = target.moduleId;
@@ -201,9 +379,9 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       if (!moduleId || !ID.test(moduleId) || !(await subjectOf(moduleId))) return undefined;
       return (
         await db.query<Exercise>(
-          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, settings, model_answer)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb, $13) RETURNING ${COLS}`,
-          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer],
+          `INSERT INTO exercises (id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, settings, model_answer, visualization_id, area, questions, rotate)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12::jsonb, $13, $14, $15::jsonb, $16::jsonb, $17) RETURNING ${COLS}`,
+          [newId(), moduleId, target.lessonId ?? null, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -215,9 +393,10 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       if (!ID.test(id)) return undefined;
       return (
         await db.query<Exercise>(
-          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9, settings = $10::jsonb, model_answer = $11
+          `UPDATE exercises SET title = $2, type = $3, instructions = $4, prompt = $5, points = $6, options = $7::jsonb, correct_feedback = $8, incorrect_feedback = $9, settings = $10::jsonb, model_answer = $11,
+             visualization_id = $12, area = $13::jsonb, questions = $14::jsonb, rotate = $15
            WHERE id = $1 RETURNING ${COLS}`,
-          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer],
+          [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
     },
@@ -243,18 +422,24 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
       const e = await api.get(id);
       if (!e || e.lesson_id) return undefined;
       if (e.status === "published" && !e.changed) return e;
+      const before = await publishedCopy(id);
       await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = $1`, [id]);
       await audit(e.title, await subjectOf(e.module_id), "exercise-publish");
+      await remark(before, e);
       return { ...e, status: "published", changed: false };
     },
     /** A Lesson is published: its Draft Exercises, and the saved changes to its Published ones, are published with it, each audited. */
     async publishWithLesson(lessonId: string) {
-      const rows = await db.query<{ title: string; module_id: string }>(
-        `UPDATE exercises SET status = 'published', published = ${COPY}
-         WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY}) RETURNING title, module_id`,
+      const rows = await db.query<{ id: string; title: string; module_id: string; before: Content | null }>(
+        `SELECT id, title, module_id, published AS before FROM exercises WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY})`,
         [lessonId],
       );
-      for (const r of rows) await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+      await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = ANY($1::uuid[])`, [rows.map((r) => r.id)]);
+      for (const r of rows) {
+        await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
+        const now = await api.get(r.id);
+        if (now) await remark(r.before ?? undefined, now);
+      }
     },
     async unpublish(id: string): Promise<Exercise | undefined> {
       const e = await api.get(id);
@@ -278,6 +463,22 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     /** Every Exercise a Student can open now, with its title and type as published and no Answer key. */
     async visible(): Promise<VisibleExercise[]> {
       return db.query<VisibleExercise>(`SELECT e.id, e.module_id, e.lesson_id, e.published->>'title' AS title, e.published->>'type' AS type ${OPENABLE} ORDER BY e.created_at, e.id`);
+    },
+    /**
+     * Each Student's latest Attempt at each Exercise, with how many Attempts they made: the one
+     * rule for "latest" that class-wide figures rest on. Ids are for counting; callers never show them.
+     */
+    async latestPerStudent(window: Window = {}): Promise<LatestAttempt[]> {
+      const rows = await db.query<Omit<LatestAttempt, "attempts"> & { attempts: string | number }>(
+        `SELECT DISTINCT ON (a.person_id, a.exercise_id) a.exercise_id, a.person_id, a.score,
+           (SELECT count(*) FROM attempts b WHERE b.person_id = a.person_id AND b.exercise_id = a.exercise_id
+              AND ($1::timestamptz IS NULL OR b.at >= $1) AND ($2::timestamptz IS NULL OR b.at < $2)) AS attempts
+         FROM attempts a JOIN people p ON p.id = a.person_id AND p.role = 'Student'
+         WHERE ($1::timestamptz IS NULL OR a.at >= $1) AND ($2::timestamptz IS NULL OR a.at < $2)
+         ORDER BY a.person_id, a.exercise_id, a.at DESC, a.id DESC`,
+        [window.since?.toISOString() ?? null, window.until?.toISOString() ?? null],
+      );
+      return rows.map((r) => ({ ...r, attempts: Number(r.attempts) }));
     },
     /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
     async openable(id: string): Promise<PublishedExercise | undefined> {
@@ -314,15 +515,16 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
      */
     async markAwaiting(): Promise<number> {
       if (!mark) return 0;
-      const rows = await db.query<{ id: string; exercise_id: string; answers: { text?: string } }>("SELECT id, exercise_id, answers FROM attempts WHERE awaiting ORDER BY at, id LIMIT 50");
+      const rows = await db.query<{ id: string; exercise_id: string; answers: { text?: string } }>(`SELECT id, exercise_id, answers FROM attempts WHERE awaiting ORDER BY at, id LIMIT ${MARK_BATCH}`);
       let settled = 0;
       for (const a of rows) {
         const e = await api.openable(a.exercise_id);
+        if (!e) continue; // not open to Students now (unpublished): it waits, its text is kept
         const text = a.answers.text ?? "";
-        const m = e && text ? await mark(e.prompt, e.model_answer, text) : ({ status: "blocked" } as const);
+        const m = text ? await mark(e.prompt, e.model_answer, text) : ({ status: "blocked" } as const);
         if (m.status === "unavailable") continue;
         const score = m.status === "marked" ? m.mark : 0;
-        const parts = [partOf(e?.prompt ?? "", score)];
+        const parts = [partOf(e.prompt, score)];
         await db.query("UPDATE attempts SET awaiting = false, ai_marked = $2, score = $3, results = $4::jsonb, answers = $5::jsonb WHERE id = $1", [
           a.id, m.status === "marked", score, JSON.stringify(parts), JSON.stringify(m.status === "marked" ? { text } : {}),
         ]);

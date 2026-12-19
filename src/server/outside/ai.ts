@@ -22,8 +22,11 @@ export type ModelPrompt = {
 export interface AiGateway {
   /** Asks the guard model about a text. Throws `AiFailure` when it cannot answer. */
   guard(text: string, signal: AbortSignal): Promise<GuardVerdict>;
-  /** Asks the main model. Throws `AiFailure` when it cannot answer. */
-  complete(prompt: ModelPrompt, use: AiUse): Promise<string>;
+  /**
+   * Asks the main model. Throws `AiFailure` when it cannot answer. With `onChunk` the reply is
+   * also handed on piece by piece as it arrives; the whole reply is still returned.
+   */
+  complete(prompt: ModelPrompt, use: AiUse, onChunk?: (text: string) => void): Promise<string>;
 }
 
 /**

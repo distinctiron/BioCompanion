@@ -4,8 +4,8 @@ import { requireRole } from "@/ui/access";
 import { app } from "@/app-context";
 import { roster } from "@/roster";
 import { labels } from "@/i18n/server";
+import { formatDate } from "@/i18n/format";
 
-const day = (d: Date, lang: string) => new Intl.DateTimeFormat(lang === "da" ? "da-DK" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(d);
 
 /** ClassRoster: who has joined the Class, with name, join date and last active date only. */
 export default async function ClassRosterPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -38,8 +38,8 @@ export default async function ClassRosterPage({ searchParams }: { searchParams: 
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{r.name}</td>
-                    <td>{day(r.joinedAt, lang)}</td>
-                    <td>{r.lastActiveAt ? day(r.lastActiveAt, lang) : t.notActiveYet}</td>
+                    <td>{formatDate(r.joinedAt, lang)}</td>
+                    <td>{r.lastActiveAt ? formatDate(r.lastActiveAt, lang) : t.notActiveYet}</td>
                   </tr>
                 ))}
               </tbody>
