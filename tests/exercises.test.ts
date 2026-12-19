@@ -84,6 +84,43 @@ describe("exercises", () => {
   });
 });
 
+describe("editing a Published Exercise", () => {
+  const changed = { prompt: "Which holds the DNA?", options: ["Mitochondrion", "Nucleus", "Ribosome"], correct: "1" };
+  it("a save is a draft: Students keep the published copy, and are scored against its Answer key, until it is published again", async () => {
+    const { s, m, x } = await setup();
+    const e = (await x.create({ moduleId: m.id }, (mc("Q") as never as { value: never }).value))!;
+    expect(e.changed).toBe(false);
+    await x.publish(e.id);
+    const saved = (await x.update(e.id, (mc("Q2", changed) as never as { value: never }).value))!;
+    expect(saved).toMatchObject({ title: "Q2", prompt: "Which holds the DNA?", status: "published", changed: true });
+    expect((await x.forStudent(e.id))!.exercise).toMatchObject({ title: "Q", prompt: "Which makes ATP?" });
+    expect((await x.visible()).map((v) => v.title)).toEqual(["Q"]);
+    expect(await x.submit(STUDENT, e.id, { choice: "0" })).toMatchObject({ score: 100, parts: [{ label: "Which makes ATP?", correct: true }] });
+    const again = (await x.publish(e.id))!;
+    expect(again).toMatchObject({ status: "published", changed: false });
+    expect((await x.forStudent(e.id))!.exercise).toMatchObject({ title: "Q2", prompt: "Which holds the DNA?" });
+    expect(await x.submit(STUDENT, e.id, { choice: "0" })).toMatchObject({ score: 0 });
+    expect(await x.submit(STUDENT, e.id, { choice: "1" })).toMatchObject({ score: 100 });
+    // each publish that changes what Students see is audited; one that changes nothing is not
+    await x.publish(e.id);
+    expect((await x.history(s.id)).map((h) => h.action)).toEqual(["exercise-publish", "exercise-publish"]);
+  });
+  it("a Lesson Exercise's saved changes reach Students when its Lesson is published again", async () => {
+    const { s, m, l, x } = await setup();
+    const lesson = (await l.add(m.id, { title: "ATP", body: "" }))!;
+    const e = (await x.create({ lessonId: lesson.id }, (mc("Q") as never as { value: never }).value))!;
+    await l.publish(lesson.id);
+    await x.update(e.id, (mc("Q2", changed) as never as { value: never }).value);
+    expect((await x.byModule(s.id)).get(m.id)).toMatchObject([{ title: "Q2", status: "published", changed: true }]);
+    expect((await x.forStudent(e.id))!.exercise.title).toBe("Q");
+    await l.publish(lesson.id);
+    expect((await x.forStudent(e.id))!.exercise.title).toBe("Q2");
+    expect((await x.get(e.id))!.changed).toBe(false);
+    await l.publish(lesson.id); // nothing new: not audited again
+    expect((await x.history(s.id)).map((h) => h.action)).toEqual(["exercise-publish", "exercise-publish"]);
+  });
+});
+
 describe("Done", () => {
   it("Exercise Done on submit; Lesson when all its Exercises are; Module when all Lessons and its own Exercises are; a new item undoes it", async () => {
     const { db, s, m, l, x } = await setup();

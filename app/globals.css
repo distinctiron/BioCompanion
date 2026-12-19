@@ -234,3 +234,12 @@ form > .page-head { margin-bottom: 0.5rem; }
 .table th { font-weight: 600; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table td:nth-child(3) { white-space: nowrap; }
+
+/* ExerciseEditor: the main cards beside Feedback and Publishing, stacked when there is no room */
+.editor-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.editor-side .actions .btn { flex: 1 1 100%; }
+@media (max-width: 900px) { .editor-cols { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* Progress and SubjectDetail: a section heading keeps its distance from what is above; a Subject's name sits level with its badge */
+.content > h2 { margin-top: 1.5rem; }
+.panel > .page-head h3 { margin: 0; }

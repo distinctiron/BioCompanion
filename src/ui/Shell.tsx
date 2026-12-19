@@ -39,7 +39,8 @@ export async function Shell({ person, active, children }: { person: Person; acti
           <ul>
             {menu.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className="nav-item" aria-current={item.href === active ? "page" : undefined}>
+                {/* Not fetched ahead: a menu page that is not built yet answers "not found", and fetching that ahead leaves a request open on every page. */}
+                <Link href={item.href} prefetch={false} className="nav-item" aria-current={item.href === active ? "page" : undefined}>
                   {t[item.key]}
                 </Link>
               </li>

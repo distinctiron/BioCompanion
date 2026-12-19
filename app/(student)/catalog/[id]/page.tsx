@@ -5,6 +5,7 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { studentProgress } from "@/progress";
+import { TYPE_LABEL_KEY } from "@/exercises";
 
 /** SubjectDetail: a Published Subject with its Modules as collapsible sections (no Module page). A Draft is "not found". */
 export default async function SubjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -47,9 +48,9 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
                 </li>
               ))}
               {m.exercises.map((e) => (
-                <li key={e.id} className="row-item">
-                  <Link href={`/catalog/${id}/exercises/${e.id}`} className="link">{t.exercise}: {e.title}</Link>
-                  <span className="spacer" />
+                <li key={e.id} className="row-item cols">
+                  <Link href={`/catalog/${id}/exercises/${e.id}`} className="link">{e.title}</Link>
+                  <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
                   <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.done} · ${e.score}%` : t.exerciseStart}</span>
                 </li>
               ))}

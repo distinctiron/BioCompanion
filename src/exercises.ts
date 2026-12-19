@@ -19,11 +19,8 @@ export const TYPE_LABEL_KEY = {
 export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget";
 
 export type Option = { text: string; correct: boolean };
-/** The Teacher's view of an Exercise, Answer key included. Never sent to a Student. */
-export type Exercise = {
-  id: string;
-  module_id: string;
-  lesson_id: string | null;
+/** What an Exercise says and how it is scored, Answer key included. */
+type Content = {
   title: string;
   type: ExerciseType;
   instructions: string;
@@ -32,8 +29,15 @@ export type Exercise = {
   options: Option[];
   correct_feedback: string;
   incorrect_feedback: string;
-  status: "draft" | "published";
 };
+type Tied = { id: string; module_id: string; lesson_id: string | null };
+/**
+ * The Teacher's view of an Exercise: the working copy, Answer key included. Never sent to a Student.
+ * changed: it is Published and the working copy has saved changes Students do not have yet.
+ */
+export type Exercise = Tied & Content & { status: "draft" | "published"; changed: boolean };
+/** The copy of an Exercise as last published: what Students are shown and scored against. */
+type PublishedExercise = Tied & Content;
 export type ExerciseValue = {
   title: string;
   type: ExerciseType;
@@ -57,10 +61,13 @@ export type VisibleExercise = { id: string; module_id: string; lesson_id: string
 export type ExerciseAudit = { item: string; action: string; at: string };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLS = "id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, status";
+/** The working copy as one value: what a publish stores as the published copy. */
+const COPY = `jsonb_build_object('title', title, 'type', type, 'instructions', instructions, 'prompt', prompt, 'points', points,
+  'options', options, 'correct_feedback', correct_feedback, 'incorrect_feedback', incorrect_feedback)`;
+const COLS = `id, module_id, lesson_id, title, type, instructions, prompt, points, options, correct_feedback, incorrect_feedback, status,
+  (status = 'published' AND published IS DISTINCT FROM ${COPY}) AS changed`;
 /** Every Exercise a Student can open now: Published, in a Published Subject, and its Lesson (if any) Published. */
-const VISIBLE = `SELECT e.id, e.module_id, e.lesson_id, e.title, e.type
-  FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
+const OPENABLE = `FROM exercises e JOIN modules m ON m.id = e.module_id JOIN subjects s ON s.id = m.subject_id LEFT JOIN lessons l ON l.id = e.lesson_id
   WHERE e.status = 'published' AND s.status = 'published' AND (e.lesson_id IS NULL OR l.status = 'published')`;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -125,6 +132,10 @@ export function exercises(db: Database) {
         )
       )[0];
     },
+    /**
+     * Saves the working copy. A Published Exercise stays as Students have it until it is
+     * published again (on its own, or with its Lesson).
+     */
     async update(id: string, v: ExerciseValue): Promise<Exercise | undefined> {
       if (!ID.test(id)) return undefined;
       return (
@@ -142,23 +153,32 @@ export function exercises(db: Database) {
     /** The Exercises of a Subject grouped under their Module id, oldest first: Teacher's view. */
     async byModule(subjectId: string): Promise<Map<string, Exercise[]>> {
       const rows = ID.test(subjectId)
-        ? await db.query<Exercise>(`SELECT ${COLS.replace(/(\w+)/g, "e.$1")} FROM exercises e JOIN modules m ON m.id = e.module_id WHERE m.subject_id = $1 ORDER BY e.created_at, e.id`, [subjectId])
+        ? await db.query<Exercise>(`SELECT ${COLS} FROM exercises WHERE module_id IN (SELECT id FROM modules WHERE subject_id = $1) ORDER BY created_at, id`, [subjectId])
         : [];
       const out = new Map<string, Exercise[]>();
       for (const e of rows) out.set(e.module_id, [...(out.get(e.module_id) ?? []), e]);
       return out;
     },
-    /** A Module Exercise publishes on its own; a Lesson Exercise publishes with its Lesson, so this leaves it alone. Audited. */
+    /**
+     * Publishes the working copy: from now on it is what Students see and are scored against.
+     * A Module Exercise publishes on its own; a Lesson Exercise publishes with its Lesson, so this
+     * leaves it alone. Audited whenever it changes what Students have.
+     */
     async publish(id: string): Promise<Exercise | undefined> {
       const e = await api.get(id);
       if (!e || e.lesson_id) return undefined;
-      await db.query("UPDATE exercises SET status = 'published' WHERE id = $1", [id]);
+      if (e.status === "published" && !e.changed) return e;
+      await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = $1`, [id]);
       await audit(e.title, await subjectOf(e.module_id), "exercise-publish");
-      return { ...e, status: "published" };
+      return { ...e, status: "published", changed: false };
     },
-    /** A Lesson is published: its Draft Exercises are published with it, each audited. */
+    /** A Lesson is published: its Draft Exercises, and the saved changes to its Published ones, are published with it, each audited. */
     async publishWithLesson(lessonId: string) {
-      const rows = await db.query<{ title: string; module_id: string }>("UPDATE exercises SET status = 'published' WHERE lesson_id = $1 AND status = 'draft' RETURNING title, module_id", [lessonId]);
+      const rows = await db.query<{ title: string; module_id: string }>(
+        `UPDATE exercises SET status = 'published', published = ${COPY}
+         WHERE lesson_id = $1 AND (status = 'draft' OR published IS DISTINCT FROM ${COPY}) RETURNING title, module_id`,
+        [lessonId],
+      );
       for (const r of rows) await audit(r.title, await subjectOf(r.module_id), "exercise-publish");
     },
     async unpublish(id: string): Promise<Exercise | undefined> {
@@ -166,7 +186,7 @@ export function exercises(db: Database) {
       if (!e) return undefined;
       await db.query("UPDATE exercises SET status = 'draft' WHERE id = $1", [id]);
       if (e.status === "published") await audit(e.title, await subjectOf(e.module_id), "exercise-unpublish");
-      return { ...e, status: "draft" };
+      return { ...e, status: "draft", changed: false };
     },
     async remove(id: string): Promise<boolean> {
       const e = await api.get(id);
@@ -180,15 +200,15 @@ export function exercises(db: Database) {
       if (!ID.test(subjectId)) return [];
       return db.query<ExerciseAudit>("SELECT item, action, at FROM audit_log WHERE subject_id = $1 AND action LIKE 'exercise-%' ORDER BY at, id", [subjectId]);
     },
-    /** Every Exercise a Student can open now, with no Answer key. */
+    /** Every Exercise a Student can open now, with its title and type as published and no Answer key. */
     async visible(): Promise<VisibleExercise[]> {
-      return db.query<VisibleExercise>(`${VISIBLE} ORDER BY e.created_at, e.id`);
+      return db.query<VisibleExercise>(`SELECT e.id, e.module_id, e.lesson_id, e.published->>'title' AS title, e.published->>'type' AS type ${OPENABLE} ORDER BY e.created_at, e.id`);
     },
-    /** One Exercise as a Student gets it, Answer key included, for scoring; undefined unless a Student can open it. */
-    async openable(id: string): Promise<Exercise | undefined> {
+    /** One Exercise as published, Answer key included, for scoring; undefined unless a Student can open it. */
+    async openable(id: string): Promise<PublishedExercise | undefined> {
       if (!ID.test(id)) return undefined;
-      const ok = (await db.query<VisibleExercise>(`${VISIBLE} AND e.id = $1`, [id]))[0];
-      return ok ? api.get(id) : undefined;
+      const row = (await db.query<Tied & { published: Content }>(`SELECT e.id, e.module_id, e.lesson_id, e.published ${OPENABLE} AND e.id = $1`, [id]))[0];
+      return row && { id: row.id, module_id: row.module_id, lesson_id: row.lesson_id, ...row.published };
     },
     /** One Exercise as a Student gets it; undefined unless it is Published. Option texts only: no marks. */
     async forStudent(id: string): Promise<StudentExercise | undefined> {
@@ -239,7 +259,7 @@ export function exercises(db: Database) {
         )
       )[0];
       if (!a) return undefined;
-      const e = await api.get(id);
+      const e = await api.openable(id);
       if (!e) return undefined;
       return { score: a.score, parts: a.results, feedback: a.score === 100 ? e.correct_feedback : e.incorrect_feedback, reasoning: a.reasoning };
     },

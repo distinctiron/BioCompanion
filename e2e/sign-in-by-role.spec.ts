@@ -67,3 +67,13 @@ test("signing in at the machine's numeric address keeps the session", async ({ p
   await expect(page).toHaveURL(new RegExp(`^${byNumber}/teacher/catalog/[^/]+$`));
   await expect(page.getByRole("heading", { name: "Edit subject: Mycology" })).toBeVisible();
 });
+
+test("a signed-in page finishes loading: the menu leaves no request open, for either role", async ({ browser }) => {
+  // The menu links to pages that are not built yet; fetching them ahead must not keep the page loading.
+  for (const role of ["Student", "Teacher"]) {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto(`/__check/sign-in?role=${role}`);
+    await page.waitForLoadState("networkidle", { timeout: 5_000 });
+    await page.context().close();
+  }
+});

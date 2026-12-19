@@ -22,7 +22,8 @@ async function typedValues(): Promise<Typed | undefined> {
 
 /**
  * ExerciseEditor: the Teacher writes a multiple choice Exercise, ties it to a Module or one of
- * its Lessons (chosen when it is made), and publishes it. With an exercise id it edits that one.
+ * its Lessons (chosen when it is made), and publishes it. With an exercise id it edits that one:
+ * a save to a Published Exercise is a draft that Students get when it is published again.
  */
 export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?: string; moduleId?: string; lessonId?: string; error?: string }) {
   const me = await requireRole("Teacher");
@@ -62,6 +63,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
           <h1>{saved ? `${t.editExercise}: ${saved.title}` : t.writeExercise}</h1>
           <div className="head-actions">
             {saved && <span className={`badge ${published ? "ok" : "warn"}`}>{published ? t.published : t.draft}</span>}
+            {saved?.changed && <span className="badge warn">{t.unpublishedChanges}</span>}
             <Link href={`/teacher/catalog/${subject.id}`} className="btn ghost">{t.cancel}</Link>
             <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
           </div>
@@ -72,6 +74,8 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             <button type="submit" name="action" value="save" className="btn primary small">{t.tryAgain}</button>
           </div>
         )}
+        <div className="editor-cols">
+        <div className="editor-main">
         <section className="panel form">
           <h2>{t.exerciseDetails}</h2>
           <label className="field">{t.exerciseTitle}<input id="exercise-title" name="title" defaultValue={exercise?.title ?? fresh?.title} placeholder={t.titlePlaceholder} required /></label>
@@ -102,7 +106,7 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
           </label>
         </section>
         <section className="panel form">
-          <h2>{t.promptField}</h2>
+          <h2>{t.questionOrTask}</h2>
           <label className="field">{t.promptField}<textarea name="prompt" defaultValue={exercise?.prompt ?? fresh?.prompt} placeholder={t.promptPlaceholder} required /></label>
           <label className="field">{t.points}<input name="points" type="number" min={1} defaultValue={exercise?.points ?? fresh?.points ?? 1} /></label>
         </section>
@@ -116,6 +120,8 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
             </div>
           ))}
         </section>
+        </div>
+        <div className="editor-side">
         <section className="panel form">
           <h2>{t.feedback}</h2>
           <label className="field">{t.correctFeedback}<textarea name="correctFeedback" defaultValue={exercise?.correct_feedback ?? fresh?.correctFeedback} placeholder={t.correctFeedbackHint} /></label>
@@ -124,12 +130,15 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
         <section className="panel form">
           <h2>{t.publishing}</h2>
           {lessonId ? <p className="muted">{t.publishesWithLesson}</p> : null}
+          {published && <p className="muted">{lessonId ? t.exerciseDraftNoteLesson : t.exerciseDraftNote}</p>}
           <div className="actions">
-            {!lessonId && !published && <button type="submit" name="action" value="publish" className="btn primary">{t.publishExercise}</button>}
+            {!lessonId && <button type="submit" name="action" value="publish" className="btn primary">{t.publishExercise}</button>}
             {saved && published && <button type="submit" name="action" value="unpublish" formNoValidate className="btn ghost">{t.unpublishExercise}</button>}
             {saved && <button type="submit" name="action" value="delete" formNoValidate className="btn ghost">{t.deleteExercise}</button>}
           </div>
         </section>
+        </div>
+        </div>
       </form>
     </Shell>
   );

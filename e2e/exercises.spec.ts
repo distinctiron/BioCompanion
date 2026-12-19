@@ -104,6 +104,10 @@ test("Complete an interactive exercise (Student)", async ({ browser }) => {
   const respiration = student.locator("details", { hasText: "Respiration" });
   await respiration.locator("summary").click();
   await expect(respiration.locator("summary")).toContainText("Not started");
+  // each Exercise is listed with its type and a Start action
+  const atpRow = respiration.getByRole("listitem").filter({ hasText: "Where is ATP made?" });
+  await expect(atpRow).toContainText("Multiple choice");
+  await expect(atpRow).toContainText("Start");
   // 2. Open an exercise (page Exercise)
   await respiration.getByRole("link", { name: /Where is ATP made/ }).click();
   await expect(student.getByRole("heading", { name: "Exercise: Where is ATP made?", level: 1 })).toBeVisible();
@@ -191,6 +195,43 @@ test("Publishing a new item in a Module makes it not Done again", async ({ brows
   await student.reload();
   await expect(student.locator("details", { hasText: "Birds" }).locator("summary")).toContainText("In progress");
   await expect(student.getByText("Subject completion: 50%")).toBeVisible();
+});
+
+test("A Student keeps the published Exercise until the Teacher publishes the changes", async ({ browser }) => {
+  const teacher = await as(browser, "Teacher");
+  await newSubject(teacher, "Mycology", "Fungi");
+  await teacher.getByRole("group", { name: "Exercises: Fungi" }).getByRole("link", { name: "Add exercise" }).click();
+  await writeExercise(teacher, "Spore check", { publish: true });
+  await expect(teacher.getByText("Published", { exact: true }).first()).toBeVisible();
+  await expect(teacher.getByText("Unpublished changes")).toHaveCount(0);
+  const student = await as(browser, "Student");
+  await student.getByRole("link", { name: "Open subject: Mycology" }).click();
+  await student.locator("details", { hasText: "Fungi" }).locator("summary").click();
+  await student.getByRole("link", { name: /Spore check/ }).click();
+  await expect(student.getByRole("heading", { name: "Spore check: which one is right?" })).toBeVisible();
+  // the Teacher corrects the prompt and the Answer key, and saves a draft
+  await teacher.getByLabel("Prompt").fill("Which one is the spore?");
+  await teacher.getByLabel("Right answer B").check();
+  await teacher.getByRole("button", { name: "Save draft" }).click();
+  await expect(teacher.getByLabel("Prompt")).toHaveValue("Which one is the spore?");
+  await expect(teacher.getByText("Published", { exact: true }).first()).toBeVisible();
+  await expect(teacher.getByText("Unpublished changes")).toBeVisible();
+  await expect(teacher.getByText("Students see this exercise as last published.")).toBeVisible();
+  // the Student still has the old prompt, and is scored against the published Answer key
+  await student.reload();
+  await expect(student.getByRole("heading", { name: "Spore check: which one is right?" })).toBeVisible();
+  await expect(student.getByText("Which one is the spore?")).toHaveCount(0);
+  await student.getByRole("radio", { name: "The right one" }).check();
+  await student.getByRole("button", { name: "Check answer" }).click();
+  await expect(student.getByRole("region", { name: "Your result" })).toContainText("Score: 100%");
+  // published again: the Student gets the new prompt and the new Answer key
+  await teacher.getByRole("button", { name: "Publish exercise", exact: true }).click();
+  await expect(teacher.getByText("Unpublished changes")).toHaveCount(0);
+  await student.reload();
+  await expect(student.getByRole("heading", { name: "Which one is the spore?" })).toBeVisible();
+  await student.getByRole("radio", { name: "The right one" }).check();
+  await student.getByRole("button", { name: "Try again" }).click();
+  await expect(student.getByRole("region", { name: "Your result" })).toContainText("Score: 0%");
 });
 
 test("A Student cannot read the answer from the page or send a score", async ({ browser }) => {
