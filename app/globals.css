@@ -223,6 +223,7 @@ progress { width: 100%; height: 0.6rem; accent-color: var(--brand); margin-botto
 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stats .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; grid-template-rows: 2.6rem auto; align-content: stretch; }
 .stats .tile > .muted { align-self: start; }
+.stats { gap: 1rem; }
 @media (max-width: 720px) { .stats { grid-template-columns: 1fr; } .stats .tile { grid-template-rows: auto auto; } }
 .toolbar { justify-content: flex-end; align-items: end; margin-bottom: 1rem; }
 .toolbar.start { justify-content: flex-start; }
@@ -429,14 +430,20 @@ section.question > .question-actions { justify-content: flex-end; }
 .bar { display: block; height: 0.75rem; background: var(--tint-brand); border-radius: 999px; overflow: hidden; }
 .bar > span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
 .row-item .row-text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 0.15rem; }
-.theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.insights .row-item { align-items: flex-start; }
+.insights .insight-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.insights .row { margin: 0.75rem 0; }
+.theme-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 @media (max-width: 40rem) {
+  .theme-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .theme-row > form { grid-column: 1 / -1; }
   .bar-row { grid-template-columns: 1fr auto; }
   .bar-row .bar { grid-column: 1 / -1; }
 }
 .stats .tile { min-width: 0; }
 .stats .tile .stat, .bar-row > span, .row-item > span { overflow-wrap: anywhere; min-width: 0; }
 
-/* Question trends: comfortable touch targets for the filter button, and badges that read easily. */
-.page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
-.theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; display: inline-flex; align-items: center; }
+/* Question trends: comfortable touch targets for the draft buttons and badges. */
+.theme-row .btn, .theme-row .badge, .page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
+.theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; }
+@media (max-width: 600px) { .theme-row > form, .theme-row > form .btn { width: 100%; } }

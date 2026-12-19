@@ -15,6 +15,7 @@ import { serverLog } from "./server/log";
 import { exercises } from "./exercises";
 import { shortAnswerMarker } from "./marking";
 import { assistant } from "./assistant";
+import { curriculumAssistant } from "./curriculum-assistant";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -63,6 +64,12 @@ export async function exerciseStore() {
 export async function assistantStore() {
   const { db, services } = await app();
   return assistant(db, services.guarded.ai, now);
+}
+
+/** The curriculum assistant, over the Guarded AI. */
+export async function curriculumStore() {
+  const { db, services } = await app();
+  return curriculumAssistant(db, services.guarded.ai, now);
 }
 
 export function app(): Promise<App> {
