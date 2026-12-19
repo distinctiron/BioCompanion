@@ -4,6 +4,7 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { catalog } from "@/catalog";
+import { lessons as lessonStore } from "@/lessons";
 import { formatDateTime } from "@/i18n/format";
 
 /** CatalogEditor for one Subject: its title and Level, its Modules in order, and Publish. */
@@ -15,6 +16,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const subject = await c.subject(id);
   if (!subject) notFound();
   const modules = await c.modules(id);
+  const lessonsOf = await lessonStore((await app()).db).byModule(id);
   const history = await c.publishHistory(id);
   const published = subject.status === "published";
   return (
@@ -58,6 +60,35 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
           <div><button type="submit" className="btn ghost">{t.addModule}</button></div>
         </form>
       </section>
+      {modules.map((m, i) => ({ m, i, ls: lessonsOf.get(m.id) ?? [] })).map(({ m, i, ls }) => (
+        <section key={m.id} className="panel" aria-label={`${t.module} ${i + 1}: ${m.name}`}>
+          <h2>{t.module} {i + 1}: {m.name} · {t.lessons}</h2>
+          {ls.length === 0 && <p className="muted">{t.noLessons}</p>}
+          {ls.map((l) => (
+            <form key={l.id} id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
+              <input type="hidden" name="subject" value={id} />
+              <div className="page-head">
+                <h3>{l.title}</h3>
+                <span className="spacer" />
+                <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
+              </div>
+              <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
+              <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
+              <p className="muted">{t.lessonTextHint}</p>
+              {l.status === "published" && <p className="muted">{t.lessonDraftNote}</p>}
+              <div className="actions">
+                <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
+                <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
+              </div>
+            </form>
+          ))}
+          <form className="form" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
+            <input type="hidden" name="subject" value={id} />
+            <label className="field">{t.lessonTitle}<input name="title" required /></label>
+            <div><button type="submit" className="btn ghost">{t.addLesson}</button></div>
+          </form>
+        </section>
+      ))}
       <section className="panel">
         <h2>{t.publishHistory}</h2>
         {history.length === 0 && <p className="muted">{t.nothingPublished}</p>}
