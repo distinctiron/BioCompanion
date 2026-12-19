@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { openCheckDatabase } from "@/db/database";
+import { migrate } from "@/db/migrate";
+import { catalog } from "@/catalog";
+import { lessons } from "@/lessons";
+import { people } from "@/people";
+import { exercises, exerciseInput } from "@/exercises";
+import { classProgress, MIN_STUDENTS } from "@/class-progress";
+
+async function setup(studentCount: number) {
+  const db = await openCheckDatabase({ seed: false });
+  await migrate(db);
+  const c = catalog(db);
+  const s = await c.createSubject({ title: "Cells", level: "" });
+  await c.publish(s.id);
+  const m = await c.addModule(s.id, { name: "Energy", summary: "" });
+  const lesson = (await lessons(db).add(m.id, { title: "ATP", body: "" }))!;
+  const r = exerciseInput({ title: "Q1", type: "multiple-choice", prompt: "Which?", options: ["A", "B"], correct: "0" });
+  if (!r.ok) throw new Error(r.error);
+  const x = exercises(db);
+  const e = (await x.create({ lessonId: lesson.id }, r.value))!;
+  await lessons(db).publish(lesson.id);
+  const students = [];
+  for (let i = 0; i < studentCount; i++) students.push(await people(db).findOrCreate({ email: `s${i}@x.example`, name: `Student Number${i}`, role: "Student" }));
+  return { db, x, e, students };
+}
+
+describe("class progress", () => {
+  it("hides every figure until 5 distinct Students have an Attempt", async () => {
+    const { db, x, e, students } = await setup(6);
+    for (const st of students.slice(0, MIN_STUDENTS - 1)) await x.submit(st.id, e.id, { choice: "0" });
+    await x.submit(students[0].id, e.id, { choice: "1" }); // a retry by the same Student is not a fifth Student
+    const before = await classProgress(db);
+    expect(before.subjects[0].figures).toBeNull();
+    expect(before.subjects[0].lessons[0].exercises[0].figures).toBeNull();
+    expect(before.struggling).toEqual([]);
+  });
+  it("uses each Student's latest Attempt, and shows no Student", async () => {
+    const { db, x, e, students } = await setup(6);
+    await x.submit(students[0].id, e.id, { choice: "1" });
+    await x.submit(students[0].id, e.id, { choice: "0" }); // latest: 100, one retry
+    for (const st of students.slice(1, 4)) await x.submit(st.id, e.id, { choice: "0" });
+    await x.submit(students[4].id, e.id, { choice: "1" });
+    const p = await classProgress(db);
+    expect(p.subjects[0].lessons[0].exercises[0].figures).toEqual({ averageScore: 80, shareRight: 80, averageCompletion: 83, averageRetries: 0.2 });
+    expect(p.struggling.map((s) => s.title)).toEqual(["Q1"]);
+    const text = JSON.stringify(p);
+    for (const st of students) expect(text).not.toContain(st.id), expect(text).not.toContain(st.email), expect(text).not.toContain(st.name);
+  });
+});
