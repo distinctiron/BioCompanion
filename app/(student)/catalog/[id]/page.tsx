@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
+import { kindLabels } from "@/i18n/labels";
 import { app, library } from "@/app-context";
 import { lessons as lessonStore } from "@/lessons";
 
@@ -15,7 +16,7 @@ export default async function SubjectDetailPage({ params }: { params: Promise<{ 
   if (!view) notFound();
   const { subject, modules } = view;
   const visualizations = await (await library()).forSubject(id);
-  const kind = { model: t.kindModel, image: t.kindImage, video: t.kindVideo };
+  const kind = kindLabels(t);
   return (
     <Shell person={me} active="/catalog">
       <nav aria-label={t.breadcrumb} className="crumbs">

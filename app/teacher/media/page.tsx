@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
+import { kindLabels } from "@/i18n/labels";
 import { library } from "@/app-context";
 
 /** MediaUpload: the shared Visualization library, searchable, and the form to add a file to it. */
@@ -10,7 +11,7 @@ export default async function MediaUploadPage({ searchParams }: { searchParams: 
   const { t } = await labels(me);
   const { q = "", problem, uploaded } = await searchParams;
   const items = await (await library()).library(q);
-  const kind = { model: t.kindModel, image: t.kindImage, video: t.kindVideo };
+  const kind = kindLabels(t);
   const problems: Record<string, string> = {
     title: t.uploadProblemTitle, type: t.uploadProblemType, contents: t.uploadProblemContents, size: t.uploadProblemSize, file: t.uploadProblemFile,
   };

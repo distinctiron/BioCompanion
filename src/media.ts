@@ -104,15 +104,27 @@ export function media(db: Database, store: MediaStore, secret: string, now: () =
     /** SubjectDetail: the Visualizations in the Subject's Published Lessons (once each), by Module and Lesson order. */
     async forSubject(subjectId: string): Promise<Visualization[]> {
       if (!ID.test(subjectId)) return [];
-      const rows = await db.query<Visualization>(
-        `SELECT ${cols}, min(m.position * 10000 + l.position * 100 + lv.position) AS ord
+      return db.query<Visualization>(
+        `SELECT ${cols}
          FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
          JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id
          WHERE m.subject_id = $1 AND l.status = 'published' AND s.status = 'published'
-         GROUP BY v.id ORDER BY ord`,
+         GROUP BY v.id ORDER BY min(m.position * 10000 + l.position * 100 + lv.position)`,
         [subjectId],
       );
-      return rows;
+    },
+    /** Teacher's view: the placed Visualizations of every Lesson of a Subject, by Lesson id, in order. */
+    async placedForSubject(subjectId: string): Promise<Map<string, Visualization[]>> {
+      const out = new Map<string, Visualization[]>();
+      if (!ID.test(subjectId)) return out;
+      const rows = await db.query<Visualization & { lesson_id: string }>(
+        `SELECT ${cols}, lv.lesson_id FROM lesson_visualizations lv JOIN visualizations v ON v.id = lv.visualization_id
+         JOIN lessons l ON l.id = lv.lesson_id JOIN modules m ON m.id = l.module_id
+         WHERE m.subject_id = $1 ORDER BY lv.position`,
+        [subjectId],
+      );
+      for (const { lesson_id, ...v } of rows) out.set(lesson_id, [...(out.get(lesson_id) ?? []), v]);
+      return out;
     },
     /** One Visualization for a Student: only when it is in a Published Lesson of a Published Subject. */
     async forStudent(id: string): Promise<(Visualization & { subject_id: string }) | undefined> {

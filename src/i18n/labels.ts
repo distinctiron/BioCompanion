@@ -320,3 +320,6 @@ export async function languageOf(findPerson: () => Promise<{ language: Lang } | 
   }
   return isLang(fromDevice) ? fromDevice : "en";
 }
+
+/** The label of each Visualization kind. */
+export const kindLabels = (t: Labels) => ({ model: t.kindModel, image: t.kindImage, video: t.kindVideo });

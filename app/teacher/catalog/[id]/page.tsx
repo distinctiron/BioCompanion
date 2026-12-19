@@ -20,8 +20,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const lessonsOf = await lessonStore((await app()).db).byModule(id);
   const lib = await library();
   const everything = await lib.library();
-  const placed = new Map<string, Awaited<ReturnType<typeof lib.placed>>>();
-  for (const ls of lessonsOf.values()) for (const l of ls) placed.set(l.id, await lib.placed(l.id));
+  const placed = await lib.placedForSubject(id);
   const history = await c.publishHistory(id);
   const published = subject.status === "published";
   return (
@@ -71,53 +70,53 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
           {ls.length === 0 && <p className="muted">{t.noLessons}</p>}
           {ls.map((l) => (
             <div key={l.id}>
-            <form id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
-              <input type="hidden" name="subject" value={id} />
-              <div className="page-head">
-                <h3>{l.title}</h3>
-                <span className="spacer" />
-                <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
-              </div>
-              <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
-              <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
-              <p className="muted">{t.lessonTextHint}</p>
-              {l.status === "published" && <p className="muted">{t.lessonDraftNote}</p>}
-              <div className="actions">
-                <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
-                <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
-              </div>
-            </form>
-            <div className="form" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
-              <h4>{t.visualizations}</h4>
-              {(placed.get(l.id) ?? []).length === 0 && <p className="muted">{t.noPlacedVisualizations}</p>}
-              <ul className="rows" aria-label={`${t.visualizations}: ${l.title}`}>
-                {(placed.get(l.id) ?? []).map((v, n, all) => (
-                  <li key={v.id} className="row-item">
-                    <strong>{v.title}</strong>
-                    <span className="spacer" />
-                    <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="inline">
-                      <input type="hidden" name="subject" value={id} />
-                      <input type="hidden" name="visualization" value={v.id} />
-                      <button name="action" value="up" className="btn ghost small" disabled={n === 0} aria-label={`${t.move} ${v.title} ${t.moveUp}`}>↑</button>
-                      <button name="action" value="down" className="btn ghost small" disabled={n === all.length - 1} aria-label={`${t.move} ${v.title} ${t.moveDown}`}>↓</button>
-                      <button name="action" value="remove" className="btn ghost small" aria-label={`${t.remove} ${v.title}`}>{t.remove}</button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-              <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="row" aria-label={`${t.embedVisualization}: ${l.title}`}>
+              <form id={`lesson-${l.id}`} className="form lesson-form" action={`/api/catalog/lessons/${l.id}`} method="post" aria-label={`${t.lesson}: ${l.title}`}>
                 <input type="hidden" name="subject" value={id} />
-                <input type="hidden" name="action" value="embed" />
-                <label className="field grow">{t.chooseVisualization}
-                  <select name="visualization" required defaultValue="">
-                    <option value="" disabled>—</option>
-                    {everything.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}
-                  </select>
-                </label>
-                <button type="submit" className="btn ghost">{t.embedVisualization}</button>
-                <Link href="/teacher/media" className="link">{t.uploadVisualization}</Link>
+                <div className="page-head">
+                  <h3>{l.title}</h3>
+                  <span className="spacer" />
+                  <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
+                </div>
+                <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
+                <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
+                <p className="muted">{t.lessonTextHint}</p>
+                {l.status === "published" && <p className="muted">{t.lessonDraftNote}</p>}
+                <div className="actions">
+                  <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
+                  <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
+                </div>
               </form>
-            </div>
+              <div className="form" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
+                <h4>{t.visualizations}</h4>
+                {(placed.get(l.id) ?? []).length === 0 && <p className="muted">{t.noPlacedVisualizations}</p>}
+                <ul className="rows" aria-label={`${t.visualizations}: ${l.title}`}>
+                  {(placed.get(l.id) ?? []).map((v, n, all) => (
+                    <li key={v.id} className="row-item">
+                      <strong>{v.title}</strong>
+                      <span className="spacer" />
+                      <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="inline">
+                        <input type="hidden" name="subject" value={id} />
+                        <input type="hidden" name="visualization" value={v.id} />
+                        <button name="action" value="up" className="btn ghost small" disabled={n === 0} aria-label={`${t.move} ${v.title} ${t.moveUp}`}>↑</button>
+                        <button name="action" value="down" className="btn ghost small" disabled={n === all.length - 1} aria-label={`${t.move} ${v.title} ${t.moveDown}`}>↓</button>
+                        <button name="action" value="remove" className="btn ghost small" aria-label={`${t.remove} ${v.title}`}>{t.remove}</button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+                <form action={`/api/catalog/lessons/${l.id}/visualizations`} method="post" className="row" aria-label={`${t.embedVisualization}: ${l.title}`}>
+                  <input type="hidden" name="subject" value={id} />
+                  <input type="hidden" name="action" value="embed" />
+                  <label className="field grow">{t.chooseVisualization}
+                    <select name="visualization" required defaultValue="">
+                      <option value="" disabled>—</option>
+                      {everything.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}
+                    </select>
+                  </label>
+                  <button type="submit" className="btn ghost">{t.embedVisualization}</button>
+                  <Link href="/teacher/media" className="link">{t.uploadVisualization}</Link>
+                </form>
+              </div>
             </div>
           ))}
           <form className="form" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>
