@@ -1,4 +1,4 @@
-import type { Database } from "../db/database";
+import { newId, type Database } from "../db/database";
 import { people } from "../people";
 import { catalog } from "../catalog";
 import { lessons } from "../lessons";
@@ -68,6 +68,23 @@ export async function seed(db: Database): Promise<void> {
   await exercises(db, async () => ({ status: "marked", mark: 50 })).submit(ana.id, explain.id, { answer: "Particles move from one side to the other side." });
   // Last, so the ids above keep their places.
   await x.create({ moduleId: hiddenModule.id }, mc("Secret draft exercise", "Which one is hidden?", ["This one", "That one"], 0));
+  // Two past Conversations of the seeded Student's, a few days old, so My questions has something to show.
+  const past: [string, string, number][] = [
+    ["How does the nucleus differ in prokaryotes?", "Prokaryotes have no nucleus: their DNA lies in the cytoplasm, in a region called the nucleoid.", 3],
+    ["Which organelle makes the cell's energy?", "The mitochondrion: it releases energy from food in cellular respiration and stores it as ATP.", 5],
+  ];
+  for (const [question, answer, daysAgo] of past) {
+    const at = new Date(Date.now() - daysAgo * 24 * 3600_000).toISOString();
+    const id = newId();
+    await db.query(
+      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, started_at, updated_at) VALUES ($1, $2, $3, $4, 'subject', $5, $5, $6, $6)",
+      [id, ana.id, `/catalog/${cell.id}`, `Subject: ${cell.title}`, cell.title, at],
+    );
+    for (const [role, content] of [["user", question], ["assistant", answer]]) {
+      await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), id, role, content, at]);
+    }
+  }
+
   // Flags on the AI's marks, after everything above so its ids keep their places: Ana's, already
   // reviewed (the Exercise page shows the decision), and Oliver's, still waiting (FlaggedAnswers has one to show).
   const f = flags(db);

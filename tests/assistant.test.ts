@@ -215,3 +215,41 @@ describe("asking the Assistant", () => {
     expect(await a.conversations(ana.id)).toHaveLength(0);
   });
 });
+
+describe("My questions: one Conversation, deleting it, and expiry", () => {
+  async function withConversation() {
+    const s = await setup();
+    const asked = await s.ask("What is osmosis?");
+    if (asked.status !== "answered") throw new Error(asked.status);
+    const oliver = await people(s.db).findOrCreate({ email: "oliver@school.example", name: "Oliver Nielsen", role: "Student" });
+    return { ...s, id: asked.conversationId, oliver };
+  }
+
+  it("a Student reopens their own Conversation, and nobody else's", async () => {
+    const { a, ana, oliver, id } = await withConversation();
+    const mine = await a.conversation(ana.id, id);
+    expect(mine?.messages.map((m) => m.content)[0]).toBe("What is osmosis?");
+    expect(await a.conversation(oliver.id, id)).toBeUndefined();
+    expect(await a.conversation(ana.id, "not-an-id")).toBeUndefined();
+  });
+
+  it("deletes a Student's own Conversation with its messages, and refuses another Student's", async () => {
+    const { a, ana, oliver, id, db } = await withConversation();
+    expect(await a.deleteConversation(oliver.id, id)).toBe(false);
+    expect(await a.conversations(ana.id)).toHaveLength(1);
+    expect(await a.deleteConversation(ana.id, id)).toBe(true);
+    expect(await a.conversations(ana.id)).toHaveLength(0);
+    expect(await db.query("SELECT 1 FROM conversation_messages")).toHaveLength(0);
+    expect(await a.deleteConversation(ana.id, id)).toBe(false);
+  });
+
+  it("the scheduled job deletes Conversations 12 months after they took place, and keeps younger ones", async () => {
+    const { a, ana, ask, so } = await withConversation();
+    so.clock.advance(200 * 24 * 3600_000);
+    await ask("What is a ribosome?");
+    so.clock.advance(170 * 24 * 3600_000);
+    expect(await a.expireConversations()).toBe(1);
+    expect((await a.conversations(ana.id)).map((c) => c.messages[0].content)).toEqual(["What is a ribosome?"]);
+    expect(await a.expireConversations()).toBe(0);
+  });
+});

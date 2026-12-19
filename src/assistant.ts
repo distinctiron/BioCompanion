@@ -12,6 +12,8 @@ export { MAX_MESSAGE_LENGTH };
 /** A Student sends at most this many messages a day, and only the last few earlier messages go to the model. */
 export const DAILY_MESSAGES = 50;
 const HISTORY_MESSAGES = 6;
+/** Conversations are kept this many months after their last message, then the scheduled job deletes them. */
+const KEEP_MONTHS = 12;
 /** A message still being answered after this long no longer blocks the next (a function that died). */
 const BUSY_LAST_MS = 90_000;
 
@@ -93,14 +95,40 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
 
     /** This Student's Conversations, the latest first, each with its messages. */
     async conversations(personId: string): Promise<Conversation[]> {
-      const rows = await db.query<{ id: string; page_kind: AskedFrom["kind"] | null; page_title: string | null; page_subject: string | null; started_at: string; updated_at: string }>(
-        "SELECT id, page_kind, page_title, page_subject, started_at, updated_at FROM conversations WHERE person_id = $1 ORDER BY updated_at DESC, id",
-        [personId],
-      );
-      const askedFrom = (c: (typeof rows)[number]): AskedFrom => ({ kind: c.page_kind ?? "app", title: c.page_title, subject: c.page_subject });
-      return Promise.all(rows.map(async (c) => ({ id: c.id, askedFrom: askedFrom(c), startedAt: c.started_at, updatedAt: c.updated_at, messages: await messagesOf(c.id) })));
+      return listConversations(personId);
+    },
+
+    /** One of this Student's own Conversations, to read again; undefined for anyone else's, as if it did not exist. */
+    async conversation(personId: string, id: string): Promise<Conversation | undefined> {
+      return (await listConversations(personId, id))[0];
+    },
+
+    /**
+     * Deletes one of this Student's own Conversations and its messages, which also takes its Questions out of
+     * Question trends (they are read from the kept Conversations). False when it is not theirs or already gone.
+     */
+    async deleteConversation(personId: string, id: string): Promise<boolean> {
+      if (!catalog(db).isId(id)) return false;
+      return (await db.query("DELETE FROM conversations WHERE id = $1 AND person_id = $2 RETURNING id", [id, personId])).length > 0;
+    },
+
+    /** The scheduled job: deletes every Conversation whose last message is 12 months old or more. How many went. */
+    async expireConversations(): Promise<number> {
+      const cutoff = now();
+      cutoff.setUTCMonth(cutoff.getUTCMonth() - KEEP_MONTHS);
+      return (await db.query("DELETE FROM conversations WHERE updated_at <= $1 RETURNING id", [cutoff.toISOString()])).length;
     },
   };
+
+  async function listConversations(personId: string, onlyId?: string): Promise<Conversation[]> {
+    if (onlyId !== undefined && !catalog(db).isId(onlyId)) return [];
+    const rows = await db.query<{ id: string; page_kind: AskedFrom["kind"] | null; page_title: string | null; page_subject: string | null; started_at: string; updated_at: string }>(
+      `SELECT id, page_kind, page_title, page_subject, started_at, updated_at FROM conversations WHERE person_id = $1 ${onlyId ? "AND id = $2" : ""} ORDER BY updated_at DESC, id`,
+      onlyId ? [personId, onlyId] : [personId],
+    );
+    const askedFrom = (c: (typeof rows)[number]): AskedFrom => ({ kind: c.page_kind ?? "app", title: c.page_title, subject: c.page_subject });
+    return Promise.all(rows.map(async (c) => ({ id: c.id, askedFrom: askedFrom(c), startedAt: c.started_at, updatedAt: c.updated_at, messages: await messagesOf(c.id) })));
+  }
 
   async function messagesOf(conversationId: string) {
     return db.query<{ role: "user" | "assistant"; content: string }>("SELECT role, content FROM conversation_messages WHERE conversation_id = $1 ORDER BY seq", [conversationId]);

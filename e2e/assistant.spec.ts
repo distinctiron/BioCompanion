@@ -76,19 +76,27 @@ test("Ask a question (Student): launcher, input, streamed answer, past answers",
   // 4. Find past answers later (Questions)
   await student.getByRole("link", { name: "My questions" }).click();
   await expect(student.getByRole("heading", { name: "My past questions", level: 1 })).toBeVisible();
-  const entry = student.locator("li.question").filter({ hasText: "How is osmosis different from diffusion?" });
+  const entry = student.getByRole("list", { name: "Your past questions" }).getByRole("listitem").filter({ hasText: "How is osmosis different from diffusion?" });
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText("Answered by assistant");
   await expect(entry).toContainText("Answered by assistant · Cell Biology");
   await expect(entry).not.toContainText("Subject:");
-  await entry.locator("summary").click();
-  await expect(entry).toContainText("And in plants?");
-  await expect(entry).toContainText("This is the stand-in answer.");
+  // the latest Conversation comes first; View reopens it to read again, follow-up and all
+  await expect(student.getByRole("list", { name: "Your past questions" }).getByRole("listitem").first()).toContainText("How is osmosis different from diffusion?");
+  await entry.getByRole("link", { name: "View" }).click();
+  await expect(student.getByRole("heading", { name: "How is osmosis different from diffusion?", level: 1 })).toBeVisible();
+  const conversation = student.getByRole("list", { name: "Conversation" });
+  await expect(conversation.getByRole("listitem")).toHaveCount(4);
+  await expect(conversation.getByRole("listitem").nth(2)).toContainText("And in plants?");
+  await expect(conversation.getByRole("listitem").nth(3)).toContainText("This is the stand-in answer.");
+  await expect(student.locator("main")).toContainText("Answered by assistant · Cell Biology");
+  await student.getByRole("link", { name: "Back to my questions" }).click();
   // in Dansk, where it was asked from is in Dansk too: the Subject's title, no English words written for the model
   await student.getByRole("button", { name: /Language/ }).click();
   await student.getByRole("menuitemradio", { name: "Dansk" }).click();
-  await expect(entry).toContainText("Besvaret af assistenten · Cell Biology");
-  await expect(entry).not.toContainText("Subject");
+  const daEntry = student.getByRole("list", { name: "Dine tidligere spørgsmål" }).getByRole("listitem").filter({ hasText: "How is osmosis different from diffusion?" });
+  await expect(daEntry).toContainText("Besvaret af assistenten · Cell Biology");
+  await expect(daEntry).not.toContainText("Subject");
   await student.getByRole("button", { name: /Sprog/ }).click();
   await student.getByRole("menuitemradio", { name: "English" }).click();
   await expect(student.getByRole("button", { name: "Sign out" })).toBeVisible();
