@@ -520,3 +520,11 @@ section.question > .question-actions { justify-content: flex-end; }
 .theme-row .btn, .page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
 .theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .theme-row > form, .theme-row > form .btn { width: 100%; } }
+
+/* GenerationStudio: the local prototype has no sidebar. */
+.studio { max-width: 72rem; margin: 0 auto; padding: 2rem; display: grid; gap: 1.25rem; }
+.studio .field.inline { display: inline-flex; align-items: center; gap: 0.5rem; }
+.studio .actions.right { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
+.studio .page-head.tight { flex-wrap: wrap; }
+@media (max-width: 720px) { .studio { padding: 1.25rem 1rem 3rem; } }
+.way-back { margin-top: 1rem; }

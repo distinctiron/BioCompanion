@@ -17,6 +17,7 @@ export default defineConfig({
     url: `http://localhost:${port}/__check/sign-in?role=Teacher`,
     reuseExistingServer: false,
     timeout: 240_000,
-    env: { PORT: String(port) },
+    // A canary in place of the AI Gateway key: e2e/generation-studio.spec.ts checks it never reaches the browser.
+    env: { PORT: String(port), AI_GATEWAY_API_KEY: "canary-gateway-key-for-e2e" },
   },
 });

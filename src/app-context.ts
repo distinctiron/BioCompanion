@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { readSettings, inFactory, type Settings } from "./settings";
 import { openCheckDatabase, openPostgres, type Database } from "./db/database";
 import { outsideServices, type OutsideServices } from "./services";
+import { studio } from "./studio";
 import { seedMedia } from "./check/seed-media";
 import { media } from "./media";
 import { checkNow } from "./check/clock";
@@ -63,6 +64,12 @@ export async function exerciseStore() {
 }
 
 /** The Simulation assistant, over the Guarded AI. */
+/** The generation studio (Milestone 1), over the Guarded AI. Who reaches it is decided by studioOpen. */
+export async function studioStore() {
+  const { db, services } = await app();
+  return studio(db, services.ai);
+}
+
 export async function simulationAssistantStore() {
   return simulationAssistant((await app()).services.ai);
 }

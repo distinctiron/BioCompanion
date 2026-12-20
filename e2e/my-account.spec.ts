@@ -106,6 +106,8 @@ test("Manage my account, as Student: open it from the side menu, change the lang
 test("Manage my account, as Student: correct my name, change my password, and delete my account after confirming", async ({ browser }) => {
   const email = `maya${Date.now()}@school.example`;
   const exercise = `Mitochondria ${Date.now()}`;
+  // a unique question, in letters only: a long number reads as a phone number to the Guard
+  const question = `What do mitochondria do, ${Date.now().toString(36).replace(/[0-9]/g, (d) => "abcdefghij"[Number(d)])}?`;
   const teacher = await shortAnswerExercise(browser, `Organelles ${Date.now()}`, exercise);
   const student = await newStudent(browser, email, "photosynthesis-42");
 
@@ -122,14 +124,17 @@ test("Manage my account, as Student: correct my name, change my password, and de
   await expect(student.getByRole("region", { name: "Your result" })).toContainText("Waiting for the teacher's review");
   await student.getByRole("button", { name: "Assistant", exact: true }).click();
   const assistant = student.getByRole("dialog", { name: "Assistant" });
-  await assistant.getByLabel("Message").fill("What do mitochondria do?");
+  await assistant.getByLabel("Message").fill(question);
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(assistant.getByRole("listitem").nth(1)).toContainText("stand-in answer");
   await assistant.getByRole("button", { name: "Close" }).last().click();
   await student.goto("/questions");
-  await expect(student.locator("main")).toContainText("What do mitochondria do?");
+  await expect(student.locator("main")).toContainText(question);
   await teacher.goto("/teacher/flagged");
   await expect(teacher.getByRole("link", { name: exercise })).toBeVisible();
+  // the Conversation counts on Question trends, without the Student's name
+  await teacher.goto("/teacher/questions");
+  await expect(teacher.locator("main")).toContainText(question);
 
   await menu(student).getByRole("link", { name: "My account" }).click();
   const profile = student.getByRole("region", { name: "Profile" });
@@ -178,16 +183,20 @@ test("Manage my account, as Student: correct my name, change my password, and de
   await expect(student.locator("main").getByRole("alert")).toBeVisible();
   await expect(student).toHaveURL(/\/login/);
 
-  // the scheduled job removes the Attempts the account left: its Flag is no longer before the Teacher
+  // the scheduled job (daily, so well within 30 days) removes the Attempts the account left: its Flag is no longer before the Teacher
   expect((await teacher.request.get("/api/jobs/account-retention")).status()).toBe(200);
   await teacher.goto("/teacher/flagged");
   await expect(teacher.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(teacher.getByRole("link", { name: exercise })).toHaveCount(0);
+  // and its Conversations are gone: the question no longer counts on Question trends
+  await teacher.goto("/teacher/questions");
+  await expect(teacher.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(teacher.locator("main")).not.toContainText(question);
 
   // joining again with the same school email starts afresh: no past Conversations, no Attempts
   const again = await newStudent(browser, email, "photosynthesis-42");
   await again.goto("/questions");
-  await expect(again.locator("main")).not.toContainText("What do mitochondria do?");
+  await expect(again.locator("main")).not.toContainText(question);
   await again.goto("/progress");
   await expect(again.locator("main")).toContainText("No attempts yet.");
   await expect(again.locator("main")).toContainText(`Exercise: ${exercise}Not attempted`);

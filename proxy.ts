@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkModeEnv, inFactoryEnv } from "./src/settings";
 import { exampleAddress } from "./src/check/example";
 import { REQUEST_ORIGIN_HEADER } from "./src/request-origin";
+import { markLayoutFailure } from "./src/check/layout-fails";
 
 /**
  * The headers the app sees for a request: the client's, with the request's own address stamped
@@ -10,6 +11,7 @@ import { REQUEST_ORIGIN_HEADER } from "./src/request-origin";
 export function requestHeaders(req: NextRequest): Headers {
   const headers = new Headers(req.headers);
   headers.set(REQUEST_ORIGIN_HEADER, new URL(req.url).origin);
+  markLayoutFailure(headers, req.nextUrl.pathname, checkModeEnv());
   return headers;
 }
 

@@ -5,7 +5,7 @@
  */
 
 /** The AI uses that carry free text, each of which passes the Guard first. */
-export type AiUse = "assistant" | "marking" | "curriculum" | "simulation";
+export type AiUse = "assistant" | "marking" | "curriculum" | "simulation" | "studio";
 
 /** Why the Guard blocks a text. Only an anonymous count per category is kept. */
 export const blockCategories = ["personal", "special-category", "abuse", "off-topic"] as const;

@@ -33,6 +33,12 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
       <body>
         <main className="content narrow">
           <FriendlyError title={t.somethingWentWrong} message={t.couldNotLoad} retryLabel={t.tryAgain} onRetry={reset} />
+          {/* A full page load, not a client navigation: the layout this page stands in for has failed. */}
+          <p className="way-back">
+            <a className="link" href="/">
+              {t.goToStart}
+            </a>
+          </p>
         </main>
         {inFactory && <FactoryScript always />}
       </body>

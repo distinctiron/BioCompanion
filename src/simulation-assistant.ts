@@ -29,7 +29,7 @@ const SYSTEM = [
 ].join("\n");
 
 /** The Simulation in the model's reply (its last json block) and the words around it. */
-function parseReply(text: string): { reply: string; simulation?: SimulationSettings } {
+export function parseReply(text: string): { reply: string; simulation?: SimulationSettings } {
   const block = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].at(-1);
   const reply = (block ? text.replace(block[0], "") : text).trim();
   if (!block) return { reply };
