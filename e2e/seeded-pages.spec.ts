@@ -58,3 +58,27 @@ for (const width of [1280, 390]) {
     expect(Math.abs(period!.x - heading!.x)).toBeLessThanOrEqual(2);
   });
 }
+
+// The Draft Lesson the curriculum assistant is seeded to have drafted from Questions, and its Subject (Genetics).
+const GENETICS = "00000000-0000-4000-8000-000000000010";
+const DIHYBRID_DRAFT = "00000000-0000-4000-8000-000000000035";
+
+for (const width of [1280, 390]) {
+  test(`CatalogEditor opens for the Teacher at the seeded Draft by assistant Lesson's address (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const res = await page.goto(signIn("Teacher", `/teacher/catalog/${DIHYBRID_DRAFT}`));
+    expect(res?.status()).toBe(200);
+    await expect(page).toHaveURL(new RegExp(`/teacher/catalog/${GENETICS}#lesson-${DIHYBRID_DRAFT}$`));
+    await expect(page.getByRole("heading", { name: "Edit subject: Genetics", level: 1 })).toBeVisible();
+    const draft = page.locator(`#lesson-${DIHYBRID_DRAFT}`);
+    await expect(draft).toContainText("Draft by assistant");
+    await expect(draft.getByLabel("Lesson title")).toHaveValue("Dihybrid crosses");
+    await expect(draft.getByRole("button", { name: "Publish lesson" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("the seeded Draft by assistant Lesson's address answers 404 to a Student", async ({ page }) => {
+  await page.goto(signIn("Student", "/catalog"));
+  expect((await page.request.get(`/teacher/catalog/${DIHYBRID_DRAFT}`, { maxRedirects: 0 })).status()).toBe(404);
+});
