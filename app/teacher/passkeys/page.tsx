@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
+import { formatDate } from "@/i18n/format";
 import { teacherAccountOf } from "@/app-context";
 import { PasskeyRegister } from "@/ui/PasskeyRegister";
 
@@ -23,7 +24,7 @@ export default async function PasskeysPage({ searchParams }: { searchParams: Pro
   const { lang, t } = await labels(me);
   const { removed, kept } = await searchParams;
   const passkeys = await (await teacherAccountOf()).passkeys(me);
-  const date = (d: Date) => d.toLocaleDateString(lang === "da" ? "da-DK" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const date = (d: Date) => formatDate(d, lang);
   return (
     <Shell person={me} active="/teacher/passkeys">
       <div className="page-head">

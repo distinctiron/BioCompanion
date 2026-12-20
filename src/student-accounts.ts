@@ -11,12 +11,12 @@ const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) =>
 const RESET_VALID_MS = 60 * 60 * 1000;
 
 /** A password kept only as a salted scrypt hash: "scrypt$salt$hash", both base64url. */
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   return `scrypt$${salt.toString("base64url")}$${(await scrypt(password, salt, 32)).toString("base64url")}`;
 }
 
-async function passwordMatches(password: string, stored: string | null): Promise<boolean> {
+export async function passwordMatches(password: string, stored: string | null): Promise<boolean> {
   const [kind, salt, hash] = (stored ?? "").split("$");
   if (kind !== "scrypt" || !salt || !hash) return false;
   const expected = Buffer.from(hash, "base64url");

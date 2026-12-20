@@ -269,7 +269,7 @@ test("threat: a Student cannot decide a Flag, open FlaggedAnswers or change the 
   await teacher.getByRole("link", { name: "Hidden draft" }).click();
   await teacher.waitForURL(/\/teacher\/catalog\/[0-9a-f-]{36}/);
   const hiddenId = teacher.url().match(/[0-9a-f]{8}-[0-9a-f-]{27}/)![0];
-  const draft = await teacher.getByRole("link", { name: /Secret draft exercise/ }).getAttribute("href");
+  const draft = await teacher.getByRole("link", { name: "Secret draft exercise", exact: true }).getAttribute("href");
   const draftId = draft!.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g)!.pop()!;
   await teacher.goto("/teacher/catalog");
   await teacher.getByRole("link", { name: "Cell Biology" }).click();

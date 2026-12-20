@@ -1,35 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
-import { requireRole } from "@/ui/access";
+import { studentOrPreview } from "@/ui/access";
 import { labels } from "@/i18n/server";
-import { app, library } from "@/app-context";
 import { VisualizationView } from "@/ui/VisualizationView";
-import { lessons as lessonStore, textBlocks } from "@/lessons";
-import { studentProgress } from "@/progress";
+import { textBlocks } from "@/lessons";
+import { lessonView } from "@/ui/preview-view";
+import { Crumbs, PageHead } from "@/ui/page-frame";
 
-/** Lesson: a Published Lesson read as an article. A Draft Lesson is "not found". Opening it counts it as opened. */
-export default async function LessonPage({ params }: { params: Promise<{ id: string; lessonId: string }> }) {
-  const me = await requireRole("Student");
+/** Lesson: a Published Lesson read as an article, or the Teacher's Preview of one (a Draft too). A Draft Lesson is "not found" to a Student. A Student opening it counts it as opened. */
+export default async function LessonPage({ params, searchParams }: { params: Promise<{ id: string; lessonId: string }>; searchParams: Promise<{ preview?: string }> }) {
+  const { me, preview } = await studentOrPreview((await searchParams).preview);
   const { t } = await labels(me);
   const { id, lessonId } = await params;
-  const opened = await lessonStore((await app()).db).openForStudent(me.id, id, lessonId);
+  const opened = await lessonView(me.id, preview, id, lessonId, t);
   if (!opened) notFound();
-  const { subject, lesson } = opened;
-  const progress = (await studentProgress((await app()).db, me.id)).find((p) => p.subject.id === id)?.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId);
-  const lib = await library();
-  const embedded = await Promise.all((await lib.forLesson(lesson.id)).map(async (v) => ({ v, url: (await lib.link(v.id)).url })));
+  const { lesson, exercises, embedded } = opened;
   return (
-    <Shell person={me} active="/catalog">
-      <nav aria-label={t.breadcrumb} className="crumbs">
-        <Link href="/catalog" className="link">{t.catalog}</Link> <span className="muted">/ </span>
-        <Link href={`/catalog/${id}`} className="link">{subject.title}</Link> <span className="muted">/ {lesson.title}</span>
-      </nav>
-      <div className="page-head">
-        <h1>{lesson.title}</h1>
-        <span className="spacer" />
-        <span className={`badge ${progress?.done ? "ok" : "warn"}`}>{progress?.done ? t.done : t.inProgress}</span>
-      </div>
+    <Shell person={me} active={opened.nav}>
+      <Crumbs crumbs={opened.crumbs} label={t.breadcrumb}><span className="muted"> / {lesson.title}</span></Crumbs>
+      <PageHead frame={opened} title={lesson.title} />
       <article className="panel lesson-content" aria-label={t.lessonText}>
         {textBlocks(lesson.body).map((b, i) => (
           <div key={i}>
@@ -38,16 +28,16 @@ export default async function LessonPage({ params }: { params: Promise<{ id: str
           </div>
         ))}
       </article>
-      {progress && progress.exercises.length > 0 && (
+      {exercises.length > 0 && (
         <section className="panel" aria-label={t.lessonsExercises}>
           <h2>{t.lessonsExercises}</h2>
           <ul className="rows" aria-label={t.lessonsExercises}>
-            {progress.exercises.map((e) => (
+            {exercises.map((e) => (
               <li key={e.id} className="row-item">
                 <span>{t.exercise}: {e.title}</span>
                 <span className="spacer" />
-                <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.done ? `${t.done} · ${e.score}%` : t.notStarted}</span>
-                <Link href={`/catalog/${id}/exercises/${e.id}`} className="btn primary">{t.startExercise}</Link>
+                {e.status && <span className={`badge ${e.done ? "ok" : "warn"}`}>{e.status}</span>}
+                <Link href={e.href} className="btn primary">{t.startExercise}</Link>
               </li>
             ))}
           </ul>

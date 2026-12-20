@@ -130,6 +130,18 @@ export function lessons(db: Database) {
       await api.markOpened(personId, lesson.id);
       return { subject, lesson };
     },
+    /**
+     * The Teacher's Preview of a Lesson of a Subject: the working copy, Draft or not, as a Student
+     * would read it. Nothing is marked opened and its status does not change.
+     */
+    async preview(subjectId: string, lessonId: string): Promise<{ subject: Subject; lesson: PublishedLesson } | undefined> {
+      const l = await api.get(lessonId);
+      if (!l) return undefined;
+      const m = (await db.query<{ subject_id: string }>("SELECT subject_id FROM modules WHERE id = $1", [l.module_id]))[0];
+      if (!m || m.subject_id !== subjectId) return undefined;
+      const subject = await catalog(db).subject(subjectId);
+      return subject && { subject, lesson: { id: l.id, module_id: l.module_id, subject_id: subjectId, title: l.title, body: l.body } };
+    },
     /** Published Lessons' titles as published, in order. */
     async publishedTitles(): Promise<{ id: string; module_id: string; title: string }[]> {
       return db.query<{ id: string; module_id: string; title: string }>("SELECT id, module_id, published_title AS title FROM lessons WHERE status = 'published' ORDER BY position");

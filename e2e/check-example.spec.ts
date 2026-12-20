@@ -107,7 +107,7 @@ test("CatalogEditor for a Subject opens on the placeholder address with the seed
   await open(page, "Teacher", "/teacher/catalog/[id]");
   await expect(page.getByRole("heading", { level: 1, name: "Edit subject: Cell Biology" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Modules" })).toContainText("Membranes");
-  await expect(page.getByRole("group", { name: "Exercises: Membranes" }).getByRole("link", { name: "Find the channel" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Exercises: Membranes" }).getByRole("link", { name: "Find the channel", exact: true })).toBeVisible();
 });
 
 test("a placeholder address still asks who is there: a Student does not get the Teacher's page", async ({ page }) => {
