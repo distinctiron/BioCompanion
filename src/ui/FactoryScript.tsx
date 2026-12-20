@@ -1,9 +1,10 @@
 import { inFactoryEnv } from "../settings";
+import { FACTORY_SCRIPT_SRC } from "../factory/overlay-script";
 
 /**
- * The factory's overlay script, loaded at the end of every page in check mode or on a preview with a pass key.
- * `always` is for a page that has already decided this itself (the client-side error page).
+ * The factory's overlay script, loaded at the end of every page the server renders, in check mode or on a
+ * preview with a pass key. The one page the browser renders alone has src/ui/FactoryScriptInBrowser.tsx.
  */
-export function FactoryScript({ always = false }: { always?: boolean }) {
-  return always || inFactoryEnv() ? <script src="/__factory/overlay.js" defer></script> : null;
+export function FactoryScript() {
+  return inFactoryEnv() ? <script src={FACTORY_SCRIPT_SRC} defer></script> : null;
 }

@@ -34,13 +34,3 @@ it("a page whose layout fails to load shows the friendly message with Try again"
   expect(html).toContain("Something went wrong");
   expect(html).toContain("Try again");
 });
-
-it("in check mode the page shown when the layout fails to load still loads the factory's script at the end of its body", () => {
-  process.env.FACTORY_CHECK = "1";
-  try {
-    const html = renderToStaticMarkup(<GlobalError error={new Error("down")} reset={() => {}} />);
-    expect(html).toMatch(/<script src="\/__factory\/overlay\.js" defer=""><\/script><\/body>/);
-  } finally {
-    delete process.env.FACTORY_CHECK;
-  }
-});

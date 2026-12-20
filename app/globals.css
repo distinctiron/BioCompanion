@@ -102,6 +102,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .alert.info { background: var(--tint-brand); border-color: color-mix(in srgb, var(--brand) 25%, transparent); }
 .alert.warning, .alert.error { background: var(--tint-accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .alert.error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.alert.error .btn { flex-shrink: 0; white-space: nowrap; }
 
 /* Class setup and invites */
 .stack { display: grid; gap: 1.25rem; max-width: 720px; }

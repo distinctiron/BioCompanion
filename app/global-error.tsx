@@ -7,12 +7,12 @@ import "../design/tokens.css";
 import "./globals.css";
 import { LABELS, langFromCookies, type Lang } from "@/i18n/labels";
 import { FriendlyError } from "@/ui/FriendlyError";
-import { FactoryScript } from "@/ui/FactoryScript";
-import { inFactoryEnv } from "@/settings";
+import { FactoryScriptInBrowser } from "@/ui/FactoryScriptInBrowser";
 
 /**
  * When even the shared layout fails to load (the database or settings are down), this stands in
- * for it: the friendly message in the language picked on this device, with Try again.
+ * for it: the friendly message in the language picked on this device, with Try again. The server sends
+ * only an empty shell then, so the browser renders this page alone.
  */
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
   const [lang, setLang] = useState<Lang>("en");
@@ -20,13 +20,6 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
     const fromDevice = langFromCookies(document.cookie);
     if (fromDevice) setLang(fromDevice);
   }, []);
-  // On the server the environment decides; in the browser (where it is not readable) the page keeps
-  // what the server decided, so hydrating does not drop the factory's script.
-  const [inFactory] = useState(() =>
-    typeof window === "undefined"
-      ? inFactoryEnv()
-      : document.querySelector('script[src="/__factory/overlay.js"]') !== null,
-  );
   const t = LABELS[lang];
   return (
     <html lang={lang}>
@@ -40,7 +33,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
             </a>
           </p>
         </main>
-        {inFactory && <FactoryScript always />}
+        <FactoryScriptInBrowser />
       </body>
     </html>
   );
