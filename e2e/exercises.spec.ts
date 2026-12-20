@@ -68,8 +68,8 @@ test("Add an interactive exercise (Teacher)", async ({ browser }) => {
   await teacher.getByRole("button", { name: "Save draft" }).click();
   await expect(teacher.getByRole("heading", { name: "Edit exercise: Root check" })).toBeVisible();
   await expect(teacher.getByText("Draft", { exact: true }).first()).toBeVisible();
-  // 5. A simulation is built on SimulationBuilder: here Simulation is not yet offered
-  await expect(teacher.getByRole("combobox", { name: /^Type/ }).locator("option", { hasText: "Simulation" })).toBeDisabled();
+  // 5. A simulation is built on SimulationBuilder: Simulation is offered, and its builder is opened from here
+  await expect(teacher.getByRole("combobox", { name: /^Type/ }).locator("option", { hasText: "Simulation" })).toBeEnabled();
   // 6. Questions are written here too, as the Prompt: kept on save
   await expect(teacher.getByLabel("Prompt")).toHaveValue("What do roots take up?");
   await expect(teacher.getByLabel("Right answer A")).toBeChecked();
