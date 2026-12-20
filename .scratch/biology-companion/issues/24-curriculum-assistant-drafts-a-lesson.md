@@ -23,13 +23,3 @@ Written in `e2e/`, test-first, going through the pages as a person would (signed
 
 - The flow "Use question trends for curriculum insights (accepted)", as Teacher: 1. See the questions students ask, grouped by area (page QuestionQueue) 2. Explore grouped themes and gaps (page QuestionQueue) 3. Ask the curriculum assistant for insights (page QuestionQueue) 4. Draft a lesson from a group of questions (page QuestionQueue) 5. Edit and publish the draft lesson (page CatalogEditor)
 - The threat "A student types a question built to steer the curriculum assistant, or containing script, so the teacher's draft lesson or trends page carries it": verify that a question containing <script> is shown literally on QuestionQueue; verify that a lesson drafted from questions stays Draft until the teacher presses Publish
-
-## Comments
-
-### Handed over from ticket 23 (2026-12-20)
-
-Ticket 23 built steps 1–2 of the flow only. Steps 3–5 and the Verify line "a lesson drafted from questions stays
-Draft until the teacher presses Publish" are built and tested here: the "Curriculum insights" card and the "Draft
-lesson from these questions" button on each Themes and gaps row of QuestionQueue, and the "Draft by assistant"
-Lesson in CatalogEditor. `e2e/question-trends.spec.ts` has the flow test for steps 1–2 to extend. An earlier
-attempt at this work is in the history at commit 0259432, should it be useful to read.

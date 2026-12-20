@@ -17,6 +17,7 @@ import { shortAnswerMarker } from "./marking";
 import { assistant } from "./assistant";
 import { simulationAssistant } from "./simulation-assistant";
 import { myAccount } from "./my-account";
+import { curriculumAssistant } from "./curriculum-assistant";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -76,6 +77,12 @@ export async function assistantStore() {
 export async function accountStore() {
   const { db, services } = await app();
   return myAccount(db, services.email, now);
+}
+
+/** The curriculum assistant, over the Guarded AI. */
+export async function curriculumStore() {
+  const { db, services } = await app();
+  return curriculumAssistant(db, services.guarded.ai, now);
 }
 
 export function app(): Promise<App> {
