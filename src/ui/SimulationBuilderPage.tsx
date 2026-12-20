@@ -24,18 +24,20 @@ export async function SimulationBuilderPage({ subjectId, exerciseId }: { subject
       <nav aria-label={t.breadcrumb} className="crumbs">
         <Link href="/teacher/catalog" className="link">{t.catalog}</Link> <span className="muted">/ </span>
         <Link href={`/teacher/catalog/${subject.id}`} className="link">{subject.title}</Link> <span className="muted">/ </span>
-        <Link href={back} className="link">{exercise.title}</Link>
+        <Link href={back} className="link">{exercise.title}</Link> <span className="muted">/ </span>
+        <span aria-current="page">{t.sbSimulation}</span>
       </nav>
-      <div className="page-head"><h1>{t.simulationBuilder}</h1></div>
       <SimulationBuilder
         exerciseId={exercise.id}
         backHref={back}
+        heading={t.simulationBuilder}
         initial={saved && saved.code !== STARTER.code ? saved : null}
         words={{
           describe: t.sbDescribe, send: t.assistantSend, resend: t.sbResend, aiNote: t.assistantAiNote, conversation: t.sbConversation, you: t.assistantYou, assistant: t.sbAssistant, thinking: t.assistantThinking,
           blocked: t.sbBlocked, couldNot: t.sbCouldNot, unusable: t.sbUnusable, previewHeading: t.sbPreview, nothingYet: t.sbNothingYet, chooseHeading: t.sbChooseHeading, chooseHint: t.sbChooseHint, canChange: t.sbCanChange,
           save: t.sbSave, saved: t.sbSaved, saveFailed: t.sbSaveFailed, back: t.sbBack, placeholder: t.sbPlaceholder,
-          frame: { loading: t.simulationLoading, failed: t.simulationFailed, title: t.simulationFrameTitle, settings: t.simulationSettings, result: t.simulationResult, needsScripts: t.simulationNeedsScripts },
+          versions: t.sbVersions, versionN: t.sbVersionN, current: t.sbCurrent, restore: t.sbRestore, questionsTitle: t.sbQuestionsTitle, questionsBody: t.sbQuestionsBody, noConversation: t.sbNoConversation,
+          frame: { loading: t.simulationLoading, failed: t.simulationFailed, title: t.simulationFrameTitle, settings: t.simulationSettings, result: t.simulationResult, needsScripts: t.simulationNeedsScripts, play: t.sbPlay, pause: t.sbPause, reset: t.sbReset },
         }}
       />
     </Shell>

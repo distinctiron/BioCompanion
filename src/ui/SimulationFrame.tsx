@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FRAME_SANDBOX, HEARTBEAT_MS, REPORT_MAX, START_MS, STALL_MS, type Adjustable } from "../simulation";
 
-type Words = { loading: string; failed: string; title: string; settings: string; result: string; needsScripts: string };
+type Words = { loading: string; failed: string; title: string; settings: string; result: string; needsScripts: string; play?: string; pause?: string; reset?: string };
 
 /**
  * A Simulation shown in its locked frame (see src/simulation.ts for what locks it). The sliders and
@@ -13,13 +13,15 @@ type Words = { loading: string; failed: string; title: string; settings: string;
  * and the failure is said; nothing else on the page depends on it. While the tab is hidden its timers
  * are throttled, so silence then is not counted.
  */
-export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjustable: Adjustable[]; words: Words }) {
+export function SimulationFrame({ doc, adjustable, words, controls = false }: { doc: string; adjustable: Adjustable[]; words: Words; controls?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [mounted, setMounted] = useState(false);
   const [failed, setFailed] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState("");
   const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries(adjustable.map((a) => [a.id, a.value])));
+  const [run, setRun] = useState(0);
+  const [paused, setPaused] = useState(false);
   const lastSeen = useRef(0);
   const started = useRef(false);
 
@@ -62,7 +64,21 @@ export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjus
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(watch);
     };
-  }, [mounted, failed]);
+  }, [mounted, failed, run]);
+
+  const pause = (on: boolean) => {
+    setPaused(on);
+    frame.current?.contentWindow?.postMessage({ type: on ? "pause" : "play" }, "*");
+  };
+  const reset = () => {
+    started.current = false;
+    setRunning(false);
+    setPaused(false);
+    setResult("");
+    setValues(Object.fromEntries(adjustable.map((a) => [a.id, a.value])));
+    setFailed(false);
+    setRun((n) => n + 1);
+  };
 
   const send = (next: Record<string, number>) => frame.current?.contentWindow?.postMessage({ type: "settings", values: next }, "*");
 
@@ -73,12 +89,19 @@ export function SimulationFrame({ doc, adjustable, words }: { doc: string; adjus
       ) : (
         <div className="sim-stage">
           {mounted ? (
-            <iframe ref={frame} title={words.title} sandbox={FRAME_SANDBOX} srcDoc={doc} referrerPolicy="no-referrer" allow="" className="sim-frame" />
+            <iframe key={run} ref={frame} title={words.title} sandbox={FRAME_SANDBOX} srcDoc={doc} referrerPolicy="no-referrer" allow="" className="sim-frame" />
           ) : (
             <p className="muted">{words.loading}</p>
           )}
           <noscript><p className="muted">{words.needsScripts}</p></noscript>
           {mounted && !running && <p className="muted" role="status">{words.loading}</p>}
+        </div>
+      )}
+      {controls && (
+        <div className="actions sim-controls">
+          <button type="button" className="btn primary" disabled={failed || !paused} onClick={() => pause(false)}>{words.play}</button>
+          <button type="button" className="btn ghost" disabled={failed || paused} onClick={() => pause(true)}>{words.pause}</button>
+          <button type="button" className="btn ghost" onClick={reset}>{words.reset}</button>
         </div>
       )}
       {adjustable.length > 0 && (

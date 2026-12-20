@@ -20,7 +20,7 @@ export function QuestionBox(props: {
   return (
     <fieldset className="question-box">
       <legend>{t.questionN} {i + 1}</legend>
-      <label className="field">{t.questionText}<input name={`q${i}text`} defaultValue={q.text} /></label>
+      <label className="field">{t.questionText}<textarea name={`q${i}text`} defaultValue={q.text} rows={2} /></label>
       <label className="field">{t.formatField}
         <select name={`q${i}format`} value={format} onChange={(e) => setFormat(e.target.value)}>
           <option value="true-false">{t.formatTrueFalse}</option>

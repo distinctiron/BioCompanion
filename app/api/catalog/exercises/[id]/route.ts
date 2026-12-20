@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
-import { exercises, QUESTIONS, type ExerciseError } from "@/exercises";
+import { exercises, isBuilt, QUESTIONS, type ExerciseError } from "@/exercises";
 import { STARTER } from "@/simulation-assistant";
 import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
@@ -67,7 +67,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       exercise = await x.create({ moduleId: text(form.get("module")) || undefined, lessonId: text(form.get("lesson")) || undefined }, input.value);
       if (!exercise) return refused(req, form, id, back, undefined, "errNoTarget", inFactory(settings));
     }
-    if (action === "publish" && exercise) await x.publish(exercise.id);
+    if (action === "publish" && exercise && !(await x.publish(exercise.id)) && exercise.type === "simulation" && !isBuilt(exercise.settings)) {
+      return refused(req, form, id, back, exercise.id, "errSimulationNotBuilt", inFactory(settings));
+    }
   }
   revalidatePath("/catalog", "layout");
   const to = exercise ? `${back}/exercises/${exercise.id}` : back;

@@ -68,14 +68,23 @@ export const FRAME_SANDBOX = "allow-scripts";
 
 /** What runs in the worker before the code: the `simulation` global, the heartbeat, the settings messages. */
 const WORKER_PRELUDE = `
-var listeners = [];
+var listeners = [], paused = false;
 var simulation = { canvas: null, settings: {}, onChange: function (fn) { if (typeof fn === "function") listeners.push(fn); }, report: function (t) { postMessage({ type: "report", text: String(t).slice(0, ${REPORT_MAX}) }); } };
 self.onmessage = function (e) {
   var m = e.data;
   if (m.type === "start") { simulation.canvas = m.canvas; simulation.settings = m.settings; run(); }
+  else if (m.type === "pause") paused = true;
+  else if (m.type === "play") paused = false;
   else if (m.type === "settings") { simulation.settings = m.values; listeners.forEach(function (fn) { try { fn(simulation.settings); } catch (err) {} }); }
 };
 setInterval(function () { postMessage({ type: "alive" }); }, ${HEARTBEAT_MS});
+// While paused, the code's timers and frames do nothing: their callbacks wait for Play.
+(function () {
+  var every = self.setInterval, after = self.setTimeout, frames = self.requestAnimationFrame;
+  self.setInterval = function (fn, ms) { var a = [].slice.call(arguments, 2); return every(function () { if (!paused) fn.apply(null, a); }, ms); };
+  self.setTimeout = function (fn, ms) { var a = [].slice.call(arguments, 2); var go = function () { if (paused) after(go, 50); else fn.apply(null, a); }; return after(go, ms); };
+  if (frames) self.requestAnimationFrame = function (fn) { var go = function (t) { if (paused) frames(go); else fn(t); }; return frames(go); };
+})();
 `;
 
 /**
@@ -102,6 +111,7 @@ export function simulationDocument(s: SimulationSettings): string {
     else if (m.type === "report") post({ type: "report", text: String(m.text).slice(0, ${REPORT_MAX}) });
   };
   window.addEventListener("message", function (e) {
+    if (e.source === parent && e.data && (e.data.type === "pause" || e.data.type === "play") && worker) { worker.postMessage({ type: e.data.type }); return; }
     if (e.source !== parent || !e.data || e.data.type !== "settings" || !e.data.values) return;
     var values = {};
     for (var id in bounds) { var v = Number(e.data.values[id]); values[id] = isFinite(v) ? Math.min(bounds[id][1], Math.max(bounds[id][0], v)) : defaults[id]; }

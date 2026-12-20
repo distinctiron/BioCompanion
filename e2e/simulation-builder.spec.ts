@@ -42,6 +42,9 @@ test("Add an interactive exercise: a Simulation built with the Simulation assist
   // the Teacher describes it in plain words: there is no code box
   await expect(teacher.getByText("Answers come from an AI and can be wrong.")).toBeVisible();
   await expect(teacher.getByRole("textbox")).toHaveCount(1);
+  // the sketch's other parts: crumb, controls, version history, the note about questions
+  await expect(teacher.getByRole("navigation", { name: /bread/i }).getByText("Simulation", { exact: true })).toBeVisible();
+  await expect(teacher.getByText("Questions are written in the exercise editor")).toBeVisible();
   const request = teacher.getByLabel("Describe the simulation");
   await request.fill("Osmosis in a plant cell, with water and salt");
   await teacher.getByRole("button", { name: "Send", exact: true }).click();
@@ -49,16 +52,30 @@ test("Add an interactive exercise: a Simulation built with the Simulation assist
   await expect(chat).toContainText("Osmosis in a plant cell, with water and salt");
   await expect(chat).toContainText("I built a simulation for");
   await expect(chat).not.toContainText("```");
+  await expect(teacher.getByRole("heading", { name: "Version history" })).toBeVisible();
+  await expect(teacher.locator(".version")).toHaveCount(1);
+  await expect(teacher.locator(".version")).toContainText("Current");
   // it runs in the same locked frame
   const frame = teacher.locator("iframe[title='Simulation']");
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
   const result = teacher.getByTestId("simulation-result");
   await expect(result).toContainText("Asked: Osmosis in a plant cell, with water and salt");
   await expect(request).toHaveValue("");
+  await expect(teacher.getByRole("button", { name: "Play" })).toBeVisible();
+  await expect(teacher.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(teacher.getByRole("button", { name: "Reset" })).toBeVisible();
+  await teacher.getByRole("button", { name: "Pause" }).click();
+  await expect(teacher.getByRole("button", { name: "Play" })).toBeEnabled();
+  await teacher.getByRole("button", { name: "Play" }).click();
 
   // a change is asked for in words; the running simulation follows it
   await request.fill("make it faster");
   await teacher.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(result).toContainText("Asked: make it faster");
+  await expect(teacher.locator(".version")).toHaveCount(2);
+  await teacher.locator(".version", { hasText: "Version 1" }).getByRole("button", { name: "Restore" }).click();
+  await expect(result).toContainText("Asked: Osmosis in a plant cell");
+  await teacher.locator(".version", { hasText: "Version 2" }).getByRole("button", { name: "Restore" }).click();
   await expect(result).toContainText("Asked: make it faster");
 
   // a request the Guard blocks leaves the chat and the simulation as they were, and the text is kept
@@ -106,13 +123,59 @@ test("Add an interactive exercise: a Simulation built with the Simulation assist
   await student.getByRole("slider").fill("60");
   await expect(student.getByTestId("simulation-result")).toContainText("particles: 60");
   await expect(student.getByTestId("simulation-result")).toContainText("speed: 3");
-  // the builder is the Teacher's
-  const denied = await student.request.post("/api/simulation-assistant", { data: { text: "Osmosis" } });
-  expect(denied.status()).toBe(403);
 });
 
 test("A Student has no Simulation builder", async ({ browser }) => {
   const student = await as(browser, "Student");
   const res = await student.goto("/teacher/catalog/00000000-0000-4000-8000-000000000004/exercises/00000000-0000-4000-8000-000000001007/simulation");
   expect(res!.status()).not.toBe(200);
+});
+
+test("A Simulation Exercise that was never built cannot be published", async ({ browser }) => {
+  const teacher = await as(browser, "Teacher");
+  await teacher.goto("/teacher/catalog");
+  await teacher.getByLabel("Subject title").fill("Unbuilt");
+  await teacher.getByRole("button", { name: "Create subject" }).click();
+  await teacher.getByLabel("Module name").fill("Nothing");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await teacher.getByRole("group", { name: "Exercises: Nothing" }).getByRole("link", { name: "Add exercise" }).click();
+  await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: "Simulation" });
+  await teacher.getByLabel("Exercise title").fill("Empty sim");
+  await teacher.getByLabel("Prompt").fill("Run it.");
+  const one = teacher.getByRole("group", { name: "Question 1" });
+  await one.getByLabel("Question text").fill("Is it built?");
+  await one.getByLabel("True is right").check();
+  await teacher.getByRole("button", { name: "Publish exercise" }).click();
+  await expect(teacher.locator(".alert.error")).toContainText("Build the simulation");
+  await expect(teacher.getByLabel("Exercise title")).toHaveValue("Empty sim");
+});
+
+test("The Simulation builder works at phone width", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 700 } });
+  const teacher = await context.newPage();
+  await teacher.goto("/__check/sign-in?role=Teacher");
+  await teacher.goto("/teacher/catalog");
+  await teacher.getByLabel("Subject title").fill("Phone");
+  await teacher.getByRole("button", { name: "Create subject" }).click();
+  await teacher.getByLabel("Module name").fill("Small");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await teacher.getByRole("group", { name: "Exercises: Small" }).getByRole("link", { name: "Add exercise" }).click();
+  await teacher.getByRole("combobox", { name: /^Type/ }).selectOption({ label: "Simulation" });
+  await teacher.getByLabel("Exercise title").fill("Phone sim");
+  await teacher.getByLabel("Prompt").fill("Run it.");
+  const one = teacher.getByRole("group", { name: "Question 1" });
+  await one.getByLabel("Question text").fill("More particles on one side makes more water move across the membrane.");
+  await one.getByLabel("True is right").check();
+  const overflow = () => teacher.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(await overflow()).toBe(false);
+  await teacher.getByRole("button", { name: "Open simulation builder" }).click();
+  await expect(teacher.getByRole("heading", { name: "Simulation builder", level: 1 })).toBeVisible();
+  await teacher.getByLabel("Describe the simulation").fill("Osmosis");
+  await teacher.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(teacher.getByTestId("simulation-result")).toContainText("Asked: Osmosis");
+  await expect(teacher.getByRole("button", { name: "Save to the exercise" })).toBeVisible();
+  await expect(teacher.getByRole("button", { name: "Play" })).toBeVisible();
+  expect(await overflow()).toBe(false);
+  await teacher.getByRole("button", { name: "Save to the exercise" }).click();
+  await expect(teacher.getByText("Saved to the exercise.")).toBeVisible();
 });

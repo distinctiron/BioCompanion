@@ -2,6 +2,7 @@ import { newId, type Database } from "./db/database";
 import type { Kind } from "./media";
 import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
 import { normal, type ShortAnswerMarker } from "./marking";
+import { STARTER } from "./simulation-assistant";
 import { parseSimulation, type SimulationSettings } from "./simulation";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
@@ -20,7 +21,7 @@ export const TYPE_LABEL_KEY = {
   simulation: "typeSimulation",
 } as const satisfies Record<ExerciseType, string>;
 /** Why an Exercise was not accepted: each is the name of a label that says it in the chosen language. */
-export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer" | "errNeedSimulation";
+export type ExerciseError = "errNeedTitle" | "errTypeNotBuilt" | "errNeedPrompt" | "errNeedTwoOptions" | "errNeedOneRight" | "errNoTarget" | "errNeedVisualization" | "errNeedArea" | "errNeedQuestion" | "errQuestionIncomplete" | "errNeedQuestions" | "errNeedSteps" | "errNeedLabels" | "errNeedModelAnswer" | "errNeedSimulation" | "errSimulationNotBuilt";
 
 export type Option = { text: string; correct: boolean };
 /** The area the Teacher marked on an image or 3D model, as fractions of its width and height. */
@@ -195,6 +196,9 @@ export function simulationInput(raw: Record<string, unknown>): ExerciseInput {
     },
   };
 }
+
+/** Whether an Exercise can go to Students: a Simulation Exercise needs a Simulation built, not the starter placeholder. */
+export const isBuilt = (settings: { simulation?: SimulationSettings } | null | undefined) => !!settings?.simulation && settings.simulation.code !== STARTER.code;
 
 /** The fields every Exercise has, whatever its type: points default to 1 and are never below it. */
 function commonFields(raw: Record<string, unknown>, title: string, type: ExerciseType, prompt: string) {
@@ -459,6 +463,7 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
     async publish(id: string): Promise<Exercise | undefined> {
       const e = await api.get(id);
       if (!e || e.lesson_id) return undefined;
+      if (e.type === "simulation" && !isBuilt(e.settings)) return undefined;
       if (e.status === "published" && !e.changed) return e;
       const before = await publishedCopy(id);
       await db.query(`UPDATE exercises SET status = 'published', published = ${COPY} WHERE id = $1`, [id]);

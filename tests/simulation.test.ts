@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { openCheckDatabase } from "@/db/database";
 import { migrate } from "@/db/migrate";
 import { catalog } from "@/catalog";
-import { exercises, simulationInput } from "@/exercises";
+import { exercises, isBuilt, simulationInput } from "@/exercises";
+import { STARTER } from "@/simulation-assistant";
 import { FRAME_POLICY, FRAME_SANDBOX, parseSimulation, simulationDocument } from "@/simulation";
 
 const STUDENT = "00000000-0000-4000-8000-0000000000aa";
@@ -40,6 +41,24 @@ describe("a Simulation Exercise", () => {
     expect(right).toMatchObject({ score: 100 });
     const wrong = await x.submit(STUDENT, e.id, { answers: ["false"] });
     expect(wrong).toMatchObject({ score: 0 });
+  });
+});
+
+describe("a Simulation Exercise whose Simulation was never built", () => {
+  it("can be kept as a draft but is not published", async () => {
+    const db = await openCheckDatabase({ seed: false });
+    await migrate(db);
+    const c = catalog(db);
+    const s = await c.createSubject({ title: "Cells", level: "" });
+    await c.publish(s.id);
+    const m = await c.addModule(s.id, { name: "Energy", summary: "" });
+    const x = exercises(db);
+    const r = make({ simulation: STARTER });
+    if (!r.ok) throw new Error(r.error);
+    const e = (await x.create({ moduleId: m.id }, r.value))!;
+    expect(await x.publish(e.id)).toBeUndefined();
+    expect((await x.get(e.id))?.status).toBe("draft");
+    expect(isBuilt(e.settings)).toBe(false);
   });
 });
 
