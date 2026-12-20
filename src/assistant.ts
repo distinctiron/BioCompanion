@@ -46,7 +46,8 @@ const SYSTEM = [
   "You never know a student's name, and you do not know or reveal the answers to the Exercises; if asked for an answer to an Exercise, help the student reason towards it instead.",
 ].join("\n");
 
-type PageContext = { path: string; label: string; from: AskedFrom };
+/** `subjectId` is the id of `from.subject`, kept so Question trends finds the Subject after a rename. */
+type PageContext = { path: string; label: string; from: AskedFrom; subjectId: string | null };
 type Ai = { ask(request: AskRequest): Promise<AskOutcome> };
 type Hooks = { onChunk?: (text: string) => void; onRestart?: () => void };
 
@@ -162,8 +163,8 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
     const at = now().toISOString();
     const { kind, title, subject } = context.from;
     await db.query(
-      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)",
-      [id, personId, context.path, context.label, kind, title, subject, at],
+      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, page_subject_id, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+      [id, personId, context.path, context.label, kind, title, subject, context.subjectId, at],
     );
     return id;
   }
@@ -186,6 +187,7 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
           path: at,
           label: `${name}: ${title} (Subject: ${subject.title})`,
           from: { kind, title, subject: subject.title },
+          subjectId: subject.id,
         });
         if (parts[2] === "lessons" && parts[3]) {
           const lesson = await lessons(db).publishedLesson(parts[3]);
@@ -199,15 +201,15 @@ export function assistant(db: Database, ai: Ai, now: () => Date) {
           const v = await visualizationForStudent(db, parts[3]);
           if (v && v.subject_id === subject.id) return item("visualization", "Visualization", v.title);
         }
-        return { path: at, label: `Subject: ${subject.title}`, from: { kind: "subject", title: subject.title, subject: subject.title } };
+        return { path: at, label: `Subject: ${subject.title}`, from: { kind: "subject", title: subject.title, subject: subject.title }, subjectId: subject.id };
       }
     }
     const page = parts[0] ?? "";
     if (page in generic) {
       const kind = page as keyof typeof generic;
-      return { path: `/${page}`, label: generic[kind], from: { kind, title: null, subject: null } };
+      return { path: `/${page}`, label: generic[kind], from: { kind, title: null, subject: null }, subjectId: null };
     }
-    return { path: "/", label: "the app", from: { kind: "app", title: null, subject: null } };
+    return { path: "/", label: "the app", from: { kind: "app", title: null, subject: null }, subjectId: null };
   }
 
   /** The Student's own progress in a line or two: counts and percentages, never a name or an Answer key. */

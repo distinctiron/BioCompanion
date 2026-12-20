@@ -75,4 +75,25 @@ describe("question trends", () => {
     await ask(db, ana.id, `Why is ${"x".repeat(500)} so odd?`, `/catalog/${cells.id}`);
     expect((await questionTrends(db).trends({})).themes[0].theme!.length).toBeLessThanOrEqual(30);
   });
+  it("finds a Subject's Questions by its id, so renaming the Subject or another Subject taking its old title changes nothing", async () => {
+    const { db, cells, ana } = await setup();
+    await ask(db, ana.id, "Why does osmosis need a membrane?", `/catalog/${cells.id}`);
+    const c = catalog(db);
+    await c.updateSubject(cells.id, { title: "Cells", level: "" });
+    const twin = await c.createSubject({ title: "Cell Biology", level: "" });
+    await c.publish(twin.id);
+    const own = await questionTrends(db).trends({ subjectId: cells.id });
+    expect(own.questions.map((q) => q.text)).toEqual(["Why does osmosis need a membrane?"]);
+    expect(own.themes[0].subjectId).toBe(cells.id);
+    expect(own.bySubject[0].subjectId).toBe(cells.id);
+    expect((await questionTrends(db).trends({ subjectId: twin.id })).total).toBe(0);
+  });
+
+  it("leaves the theme empty (null) for a Question with no word to name one, for the page to label", async () => {
+    const { db, cells, ana } = await setup();
+    await ask(db, ana.id, "Why is it so?", `/catalog/${cells.id}`);
+    const trends = await questionTrends(db).trends({});
+    expect(trends.questions[0].theme).toBeNull();
+    expect(trends.themes[0]).toMatchObject({ theme: null, coverage: "gap" });
+  });
 });

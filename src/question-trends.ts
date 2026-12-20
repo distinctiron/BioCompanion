@@ -17,7 +17,7 @@ const STOP = new Set(
 
 export type Coverage = "covered" | "partly" | "gap";
 /** One Question as asked, with how often, and where from. Never who asked it. */
-export type TrendQuestion = { text: string; count: number; subject: string | null; lesson: string | null; theme: string | null };
+export type TrendQuestion = { text: string; count: number; subject: string | null; subjectId: string | null; lesson: string | null; theme: string | null };
 /** A group of related Questions in one Subject: the theme, how many were asked, and whether a Published Lesson covers it. */
 /** `theme` is null for Questions with no word to name a theme. */
 export type Theme = { theme: string | null; subject: string | null; subjectId: string | null; count: number; coverage: Coverage; questions: string[] };
@@ -28,7 +28,7 @@ export type Trends = {
   bySubject: { subject: string | null; subjectId: string | null; count: number }[];
 };
 
-type Row = { content: string; page_subject: string | null; page_kind: string | null; page_title: string | null };
+type Row = { content: string; page_subject: string | null; page_subject_id: string | null; page_kind: string | null; page_title: string | null };
 
 const normal = (text: string) => text.toLowerCase().replace(/[?!.\s]+/g, " ").trim();
 const words = (text: string) => (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !STOP.has(w));
@@ -46,26 +46,28 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
       const since = days === null ? null : new Date(now().getTime() - days * DAY_MS).toISOString();
       const c = catalog(db);
       const subjects = await c.published();
-      const idOf = (title: string | null) => subjects.find((s) => s.title === title)?.id ?? null;
-      const wanted = filter.subjectId ? subjects.find((s) => s.id === filter.subjectId) : undefined;
-      if (filter.subjectId && !wanted) return { total: 0, questions: [], themes: [], bySubject: [] };
+      // A Subject is known by its id; its name is the one it has now, or, once it is no longer Published, the one it had then.
+      const titleOf = (id: string | null) => subjects.find((s) => s.id === id)?.title ?? null;
+      if (filter.subjectId && !titleOf(filter.subjectId)) return { total: 0, questions: [], themes: [], bySubject: [] };
       const rows = (
         await db.query<Row>(
-          `SELECT m.content, c.page_subject, c.page_kind, c.page_title
+          `SELECT m.content, c.page_subject, c.page_subject_id, c.page_kind, c.page_title
            FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1) AND ($2::text IS NULL OR c.page_subject = $2)`,
-          [since, wanted?.title ?? null],
+           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1) AND ($2::uuid IS NULL OR c.page_subject_id = $2)`,
+          [since, filter.subjectId ?? null],
         )
       );
 
       // How often each distinct text was asked from each place.
-      const asked = new Map<string, { text: string; count: number; subject: string | null; lesson: string | null }>();
+      const asked = new Map<string, { text: string; count: number; subject: string | null; subjectId: string | null; lesson: string | null }>();
       for (const r of rows) {
         const lesson = r.page_kind === "lesson" ? r.page_title : null;
-        const key = `${r.page_subject}\u0000${lesson}\u0000${normal(r.content)}`;
+        const subjectId = r.page_subject_id;
+        const subject = titleOf(subjectId) ?? r.page_subject;
+        const key = `${subjectId ?? subject}\u0000${lesson}\u0000${normal(r.content)}`;
         const found = asked.get(key);
         if (found) found.count += 1;
-        else asked.set(key, { text: r.content.trim(), count: 1, subject: r.page_subject, lesson });
+        else asked.set(key, { text: r.content.trim(), count: 1, subject, subjectId, lesson });
       }
       // A theme is the word most Questions of the Subject share (longer words first among equals).
       const frequency = new Map<string, number>();
@@ -74,34 +76,39 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
         const best = [...new Set(words(q.text))].sort((a, b) => (frequency.get(`${q.subject}\u0000${b}`) ?? 0) - (frequency.get(`${q.subject}\u0000${a}`) ?? 0) || b.length - a.length || a.localeCompare(b))[0];
         return best ? titled(best.slice(0, MAX_THEME)) : null;
       };
-      const questions = [...asked.values()].map((q) => ({ ...q, theme: themeOf(q) })).sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+      const questions = [...asked.values()].map(({ subjectId, ...q }) => ({ ...q, subjectId, theme: themeOf(q) })).sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
 
-      const published = await db.query<{ title: string; body: string; subject: string }>(
-        `SELECT l.published_title AS title, l.published_body AS body, s.title AS subject FROM lessons l
+      const published = await db.query<{ title: string; body: string; subject_id: string }>(
+        `SELECT l.published_title AS title, l.published_body AS body, s.id AS subject_id FROM lessons l
          JOIN modules m ON m.id = l.module_id JOIN subjects s ON s.id = m.subject_id WHERE l.status = 'published' AND s.status = 'published'`,
       );
-      const coverage = (theme: string | null, subject: string | null): Coverage => {
+      const coverage = (theme: string | null, subjectId: string | null): Coverage => {
         if (theme === null) return "gap";
         const stem = theme.toLowerCase().slice(0, 6);
-        const own = published.filter((l) => l.subject === subject);
+        const own = published.filter((l) => l.subject_id === subjectId);
         if (own.some((l) => l.title.toLowerCase().includes(stem))) return "covered";
         return own.some((l) => l.body.toLowerCase().includes(stem)) ? "partly" : "gap";
       };
       const themes = new Map<string, Theme>();
       for (const q of questions) {
-        const key = `${q.subject}\u0000${q.theme}`;
-        const t = themes.get(key) ?? { theme: q.theme, subject: q.subject, subjectId: idOf(q.subject), count: 0, coverage: coverage(q.theme, q.subject), questions: [] };
+        const key = `${q.subjectId ?? q.subject}\u0000${q.theme}`;
+        const t = themes.get(key) ?? { theme: q.theme, subject: q.subject, subjectId: q.subjectId, count: 0, coverage: coverage(q.theme, q.subjectId), questions: [] };
         t.count += q.count;
         t.questions.push(q.text);
         themes.set(key, t);
       }
-      const bySubject = new Map<string | null, number>();
-      for (const q of questions) bySubject.set(q.subject, (bySubject.get(q.subject) ?? 0) + q.count);
+      const bySubject = new Map<string, { subject: string | null; subjectId: string | null; count: number }>();
+      for (const q of questions) {
+        const key = q.subjectId ?? `\u0000${q.subject}`;
+        const s = bySubject.get(key) ?? { subject: q.subject, subjectId: q.subjectId, count: 0 };
+        s.count += q.count;
+        bySubject.set(key, s);
+      }
       return {
         total: rows.length,
         questions,
         themes: [...themes.values()].sort((a, b) => b.count - a.count || (a.theme ?? "").localeCompare(b.theme ?? "")),
-        bySubject: [...bySubject].map(([subject, count]) => ({ subject, subjectId: idOf(subject), count })).sort((a, b) => b.count - a.count),
+        bySubject: [...bySubject.values()].sort((a, b) => b.count - a.count),
       };
     },
   };

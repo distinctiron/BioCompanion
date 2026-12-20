@@ -77,8 +77,8 @@ export async function seed(db: Database): Promise<void> {
     const at = new Date(Date.now() - daysAgo * 24 * 3600_000).toISOString();
     const id = newId();
     await db.query(
-      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, started_at, updated_at) VALUES ($1, $2, $3, $4, 'subject', $5, $5, $6, $6)",
-      [id, ana.id, `/catalog/${cell.id}`, `Subject: ${cell.title}`, cell.title, at],
+      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, page_subject_id, started_at, updated_at) VALUES ($1, $2, $3, $4, 'subject', $5, $5, $6, $7, $7)",
+      [id, ana.id, `/catalog/${cell.id}`, `Subject: ${cell.title}`, cell.title, cell.id, at],
     );
     for (const [role, content] of [["user", question], ["assistant", answer]]) {
       await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), id, role, content, at]);
@@ -96,20 +96,20 @@ export async function seed(db: Database): Promise<void> {
   await f.flag(oliver.id, explain.id, "I said high to low concentration, which is the gradient.");
 
   // Oliver's Questions to the Assistant, so QuestionQueue has something to group: some asked twice, from a Lesson and from a Subject.
-  const asked: [string, "lesson" | "subject", string | null, string, string, number][] = [
-    ["How is osmosis different from diffusion?", "lesson", "Diffusion", cell.title, `/catalog/${cell.id}/lessons/${diffusion.id}`, 1],
-    ["How is osmosis different from diffusion?", "lesson", "Diffusion", cell.title, `/catalog/${cell.id}/lessons/${diffusion.id}`, 2],
-    ["Why does osmosis need a membrane?", "lesson", "Diffusion", cell.title, `/catalog/${cell.id}/lessons/${diffusion.id}`, 2],
-    ["How do I set up a two-trait Punnett square?", "subject", null, genetics.title, `/catalog/${genetics.id}`, 1],
-    ["How do I set up a two-trait Punnett square?", "subject", null, genetics.title, `/catalog/${genetics.id}`, 4],
-    ["What is a dihybrid cross?", "subject", null, genetics.title, `/catalog/${genetics.id}`, 4],
+  const asked: [string, "lesson" | "subject", string | null, { id: string; title: string }, string, number][] = [
+    ["How is osmosis different from diffusion?", "lesson", "Diffusion", cell, `/catalog/${cell.id}/lessons/${diffusion.id}`, 1],
+    ["How is osmosis different from diffusion?", "lesson", "Diffusion", cell, `/catalog/${cell.id}/lessons/${diffusion.id}`, 2],
+    ["Why does osmosis need a membrane?", "lesson", "Diffusion", cell, `/catalog/${cell.id}/lessons/${diffusion.id}`, 2],
+    ["How do I set up a two-trait Punnett square?", "subject", null, genetics, `/catalog/${genetics.id}`, 1],
+    ["How do I set up a two-trait Punnett square?", "subject", null, genetics, `/catalog/${genetics.id}`, 4],
+    ["What is a dihybrid cross?", "subject", null, genetics, `/catalog/${genetics.id}`, 4],
   ];
-  for (const [question, kind, title, subject, path, daysAgo] of asked) {
+  for (const [question, kind, title, { id: subjectId, title: subject }, path, daysAgo] of asked) {
     const at = new Date(Date.now() - daysAgo * 24 * 3600_000).toISOString();
     const id = newId();
     await db.query(
-      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)",
-      [id, oliver.id, path, `Subject: ${subject}`, kind, title ?? subject, subject, at],
+      "INSERT INTO conversations (id, person_id, page_path, page_label, page_kind, page_title, page_subject, page_subject_id, started_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+      [id, oliver.id, path, `Subject: ${subject}`, kind, title ?? subject, subject, subjectId, at],
     );
     for (const [role, content] of [["user", question], ["assistant", "A short answer from the assistant."]]) {
       await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), id, role, content, at]);
