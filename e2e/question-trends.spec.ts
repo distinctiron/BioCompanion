@@ -118,7 +118,7 @@ test("Question trends shows a question containing script literally; a Student ca
   expect((await student.request.get(`/catalog/${subjectId}/lessons/${lessonId}`)).status()).toBe(404);
 });
 
-test("threat: no response on QuestionQueue holds a Student's name, email or id; a Student cannot read another's conversation", async ({ browser }) => {
+test("threat: no response on QuestionQueue holds a Student's name, email or id; the Teacher cannot open a Student's conversation", async ({ browser }) => {
   const ana = await as(browser, "Student", "/catalog");
   const modal = await askFromSubject(ana, "Cell Biology", "What does the Golgi apparatus do?");
   await expect(modal.getByRole("list", { name: "Assistant" })).toContainText("stand-in answer");
@@ -131,7 +131,8 @@ test("threat: no response on QuestionQueue holds a Student's name, email or id; 
     for (const who of ["Ana Jensen", "Oliver Nielsen", "Ana", "ana@biology.example", "oliver@biology.example", id]) expect(body).not.toContain(who);
   }
 
-  // her conversation is hers: the Teacher has no way to it, nor does another Student
+  // her conversation is hers: the Teacher has no way to it (another Student's request for it is e2e/questions.spec.ts's
+  // "threat: a Student's request for another Student's conversation returns 404")
   await ana.goto("/questions");
   await ana.getByRole("listitem").filter({ hasText: "Golgi" }).getByRole("link", { name: "View" }).click();
   const address = new URL(ana.url()).pathname;

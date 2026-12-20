@@ -96,4 +96,28 @@ describe("question trends", () => {
     expect(trends.questions[0].theme).toBeNull();
     expect(trends.themes[0]).toMatchObject({ theme: null, coverage: "gap" });
   });
+  it("compares the period's total with the period before it, as a whole-percent change; none for all time or when nothing came before", async () => {
+    const { db, cells, ana } = await setup();
+    const now = new Date("2026-12-20T12:00:00Z");
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+    const path = `/catalog/${cells.id}`;
+    // this week: 3; the week before: 2 (one of them only just inside it); before that: 1
+    for (const d of [1, 2, 6]) await ask(db, ana.id, `What is a cell wall ${d}?`, path, daysAgo(d));
+    for (const d of [8, 13.9]) await ask(db, ana.id, `What is a vacuole ${d}?`, path, daysAgo(d));
+    await ask(db, ana.id, "What is a ribosome?", path, daysAgo(14.1));
+    const trends = questionTrends(db, () => now);
+    expect((await trends.trends({ period: "week" })).change).toBe(50);
+    expect((await trends.trends({ period: "month" })).change).toBeNull(); // all six this month, nothing the month before
+    expect((await trends.trends({ period: "all" })).change).toBeNull();
+    expect((await trends.trends({ period: "week", subjectId: cells.id })).change).toBe(50);
+
+    await ask(db, ana.id, "What is a nucleus?", path, daysAgo(40));
+    await ask(db, ana.id, "What is a lysosome?", path, daysAgo(45));
+    await ask(db, ana.id, "What is a centriole?", path, daysAgo(50));
+    await ask(db, ana.id, "What is a plastid?", path, daysAgo(55));
+    await ask(db, ana.id, "What is a vesicle?", path, daysAgo(58));
+    await ask(db, ana.id, "What is a flagellum?", path, daysAgo(59));
+    await ask(db, ana.id, "What is a cilium?", path, daysAgo(59.5));
+    expect((await trends.trends({ period: "month" })).change).toBe(-14); // 6 against 7
+  });
 });

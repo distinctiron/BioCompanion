@@ -26,6 +26,8 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
   const themeName = (x: string | null) => x ?? t.trendsOtherTheme;
   const count = (n: number) => `${n} ${n === 1 ? t.trendsOneQuestion : t.trendsNQuestions}`;
   const subjectName = (s: string | null) => s ?? t.trendsNoSubject;
+  const versus = { week: t.trendsVsLastWeek, month: t.trendsVsLastMonth, all: "" };
+  const change = trends.change === null ? null : `${trends.change > 0 ? "+" : trends.change < 0 ? "−" : ""}${Math.abs(trends.change)}% ${versus[period]}`;
   const coverage: Record<Coverage, string> = { covered: t.trendsCovered, partly: t.trendsPartly, gap: t.trendsGap };
   return (
     <Shell person={me} active="/teacher/questions">
@@ -49,7 +51,7 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
       </div>
       <p className="muted intro">{t.trendsIntro}</p>
       <div className="grid stats" role="group" aria-label={t.trendsHeading}>
-        <div className="tile"><span className="muted">{t.trendsQuestionsAsked}</span><strong className="stat">{trends.total}</strong></div>
+        <div className="tile"><span className="muted">{t.trendsQuestionsAsked}</span><strong className="stat">{trends.total}</strong>{change && <span className="muted">{change}</span>}</div>
         <div className="tile"><span className="muted">{t.trendsMostAsked}</span><strong className="stat">{top ? themeName(top.theme) : "–"}</strong>{top && <span className="muted">{count(top.count)}</span>}</div>
         <div className="tile"><span className="muted">{t.trendsGaps}</span><strong className="stat">{gaps}</strong><span className="muted">{t.trendsGapsHint}</span></div>
       </div>

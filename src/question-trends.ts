@@ -23,6 +23,8 @@ export type TrendQuestion = { text: string; count: number; subject: string | nul
 export type Theme = { theme: string | null; subject: string | null; subjectId: string | null; count: number; coverage: Coverage; questions: string[] };
 export type Trends = {
   total: number;
+  /** The total against the period of the same length just before it, as a whole-percent change; null for all time, or when nothing was asked then. */
+  change: number | null;
   questions: TrendQuestion[];
   themes: Theme[];
   bySubject: { subject: string | null; subjectId: string | null; count: number }[];
@@ -48,7 +50,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
       const subjects = await c.published();
       // A Subject is known by its id; its name is the one it has now, or, once it is no longer Published, the one it had then.
       const titleOf = (id: string | null) => subjects.find((s) => s.id === id)?.title ?? null;
-      if (filter.subjectId && !titleOf(filter.subjectId)) return { total: 0, questions: [], themes: [], bySubject: [] };
+      if (filter.subjectId && !titleOf(filter.subjectId)) return { total: 0, change: null, questions: [], themes: [], bySubject: [] };
       const rows = (
         await db.query<Row>(
           `SELECT m.content, c.page_subject, c.page_subject_id, c.page_kind, c.page_title
@@ -57,6 +59,18 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
           [since, filter.subjectId ?? null],
         )
       );
+
+      let change: number | null = null;
+      if (days !== null) {
+        const before = new Date(now().getTime() - 2 * days * DAY_MS).toISOString();
+        const [{ n }] = await db.query<{ n: number | string }>(
+          `SELECT count(*) AS n FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
+           WHERE m.role = 'user' AND m.at >= $1 AND m.at < $2 AND ($3::uuid IS NULL OR c.page_subject_id = $3)`,
+          [before, since, filter.subjectId ?? null],
+        );
+        const previous = Number(n);
+        if (previous > 0) change = Math.round(((rows.length - previous) * 100) / previous);
+      }
 
       // How often each distinct text was asked from each place.
       const asked = new Map<string, { text: string; count: number; subject: string | null; subjectId: string | null; lesson: string | null }>();
@@ -106,6 +120,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
       }
       return {
         total: rows.length,
+        change,
         questions,
         themes: [...themes.values()].sort((a, b) => b.count - a.count || (a.theme ?? "").localeCompare(b.theme ?? "")),
         bySubject: [...bySubject.values()].sort((a, b) => b.count - a.count),
