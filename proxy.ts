@@ -16,7 +16,8 @@ export function requestHeaders(req: NextRequest): Headers {
 /**
  * Every request passes here. Framing: inside the factory (check mode, or a preview with a pass key)
  * the app may be shown in a frame on another site; otherwise only this app may frame its pages.
- * In check mode a catalog page's address with its route's placeholders left in shows the seeded example.
+ * In check mode a catalog page's address with its route's placeholders left in shows the seeded example,
+ * and so does the Exercise page asked for by itself (/exercises/[id]).
  */
 export function proxy(req: NextRequest) {
   const request = { headers: requestHeaders(req) };

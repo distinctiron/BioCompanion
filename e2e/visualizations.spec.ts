@@ -55,7 +55,8 @@ test("Build a subject with visualizations (Teacher), then explore one (Student)"
   await upload(page, "Heart model", "heart.glb", "model/gltf-binary", glb());
   await expect(page.getByRole("status")).toContainText("Uploaded");
   const library = page.getByRole("list", { name: "Visualization library" });
-  await expect(library.getByRole("listitem")).toHaveCount(3); // the seeded picture too
+  // both uploads and the seeded picture too (whatever other flows uploaded before this one is left out of the count)
+  await expect(library.getByRole("listitem").filter({ hasText: /Heart diagram|Heart model|Particles crossing a membrane/ })).toHaveCount(3);
   await page.getByLabel("Search visualizations").fill("heart");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(library.getByRole("listitem")).toHaveText([/Heart model.*3D model/, /Heart diagram.*Image/]);

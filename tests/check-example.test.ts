@@ -34,6 +34,29 @@ describe("check: a catalog route's placeholders stand for the seeded example", (
     expect(exampleAddress("/catalog/<id>/lessons/<id>", true)).toBe(`/catalog/${SUBJECT}/lessons/${LESSON}`);
   });
 
+  it("the Exercise page asked for by itself, /exercises/<placeholder>, is the seeded Simulation Exercise in its Subject", () => {
+    const simulation = `/catalog/${SUBJECT}/exercises/${SIMULATION}`;
+    expect(exampleAddress("/exercises/[id]", true)).toBe(simulation);
+    expect(exampleAddress("/exercises/%5Bid%5D", true)).toBe(simulation);
+    expect(exampleAddress("/exercises/<id>", true)).toBe(simulation);
+    expect(exampleAddress("/exercises/%3Cid%3E", true)).toBe(simulation);
+    expect(exampleAddress("/exercises/[exerciseId]", true)).toBe(simulation);
+    expect(exampleAddress("/exercises/[simulationId]/", true)).toBe(simulation);
+    // the other seeded Simulations keep their own placeholders
+    expect(exampleAddress("/exercises/[leakySimulationId]", true)).toBe(`/catalog/${SUBJECT}/exercises/00000000-0000-4000-8000-000000001009`);
+    expect(exampleAddress("/exercises/<frozenSimulationId>", true)).toBe(`/catalog/${SUBJECT}/exercises/00000000-0000-4000-8000-00000000100b`);
+  });
+
+  it("only a placeholder after /exercises/ is the example: an id, the bare word or anything deeper is left as it is", () => {
+    expect(exampleAddress("/exercises", true)).toBeUndefined();
+    expect(exampleAddress("/exercises/", true)).toBeUndefined();
+    expect(exampleAddress(`/exercises/${SIMULATION}`, true)).toBeUndefined();
+    expect(exampleAddress("/exercises/new", true)).toBeUndefined();
+    expect(exampleAddress("/exercises/[id]/edit", true)).toBeUndefined();
+    expect(exampleAddress("/api/exercises/[id]", true)).toBeUndefined();
+    expect(exampleAddress("/exercises/%E0%A4%A", true)).toBeUndefined();
+  });
+
   it("in check mode a real id is left as it is, beside a placeholder too", () => {
     expect(exampleAddress("/catalog/abc/exercises/def", true)).toBeUndefined();
     expect(exampleAddress(`/catalog/${SUBJECT}`, true)).toBeUndefined();
@@ -50,6 +73,9 @@ describe("check: a catalog route's placeholders stand for the seeded example", (
   it("outside check mode a placeholder is left as it is, so the page is not found", () => {
     expect(exampleAddress("/catalog/[id]", false)).toBeUndefined();
     expect(exampleAddress("/teacher/catalog/[id]/exercises/[exerciseId]", false)).toBeUndefined();
+    expect(exampleAddress("/exercises/[id]", false)).toBeUndefined();
+    expect(exampleAddress("/exercises/%5Bid%5D", false)).toBeUndefined();
+    expect(exampleAddress("/exercises/<id>", false)).toBeUndefined();
   });
 });
 
@@ -68,6 +94,13 @@ describe("every request passes the proxy, which shows the example on a placehold
     expect(shown("/teacher/catalog/[id]")).toBe(`http://localhost/teacher/catalog/${SUBJECT}`);
   });
 
+  it("in check mode /exercises/[id], the Exercise page asked for by itself, shows the seeded Simulation Exercise", () => {
+    env({ FACTORY_CHECK: "1" });
+    expect(shown("/exercises/[id]")).toBe(`http://localhost/catalog/${SUBJECT}/exercises/${SIMULATION}`);
+    expect(shown("/exercises/%5Bid%5D")).toBe(`http://localhost/catalog/${SUBJECT}/exercises/${SIMULATION}`);
+    expect(shown("/exercises/%3Cid%3E?preview=1")).toBe(`http://localhost/catalog/${SUBJECT}/exercises/${SIMULATION}?preview=1`);
+  });
+
   it("in check mode an address without a placeholder is shown as it is", () => {
     env({ FACTORY_CHECK: "1" });
     expect(shown(`/catalog/${SUBJECT}`)).toBeNull();
@@ -79,5 +112,10 @@ describe("every request passes the proxy, which shows the example on a placehold
     expect(shown("/catalog/[id]")).toBeNull();
     env({ FACTORY_PASS_KEY: "k" });
     expect(shown("/catalog/[id]/exercises/[exerciseId]")).toBeNull();
+    expect(shown("/exercises/[id]")).toBeNull();
+    env({});
+    expect(shown("/exercises/[id]")).toBeNull();
+    expect(shown("/exercises/%5Bid%5D")).toBeNull();
+    expect(shown("/exercises/%3Cid%3E")).toBeNull();
   });
 });

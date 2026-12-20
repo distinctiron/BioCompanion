@@ -25,6 +25,15 @@ const BARE_ID: Record<string, string> = {
 /** The pages that have an example: the Student's and the Teacher's catalog pages. */
 const CATALOG_PAGE = /^\/(teacher\/)?catalog\//;
 
+/**
+ * The Exercise page asked for by itself, as the plan names it and not as the catalog places it:
+ * /exercises/ and one more segment. The factory opens the page at this address (/exercises/[id]).
+ */
+const EXERCISE_ALONE = /^\/exercises\/([^/]+)\/?$/;
+
+/** The seeded Simulation Exercises, each by its placeholder: any other placeholder of the Exercise page alone is the first. */
+const SIMULATIONS = ["[simulationId]", "[leakySimulationId]", "[frozenSimulationId]"];
+
 const decoded = (segment: string) => {
   try {
     return decodeURIComponent(segment);
@@ -33,19 +42,36 @@ const decoded = (segment: string) => {
   }
 };
 
+/** A placeholder in angle brackets (<id>) is the same as in square ones: both are written [id] here. */
+const squared = (segment: string) => decoded(segment).replace(/^<(.*)>$/, "[$1]");
+
+/**
+ * Where the seeded Simulation Exercise is, for the Exercise page asked for by itself with a
+ * placeholder (/exercises/[id], /exercises/<id>, encoded or not); undefined for an id or any other word.
+ */
+function simulationAddress(segment: string): string | undefined {
+  const name = squared(segment);
+  if (!/^\[.+\]$/.test(name)) return undefined;
+  return `/catalog/${EXAMPLE["[id]"]}/exercises/${EXAMPLE[SIMULATIONS.includes(name) ? name : "[simulationId]"]}`;
+}
+
 /**
  * In check mode a catalog page opened with its route's placeholders left in the address
  * (/catalog/[id]/exercises/[exerciseId]) shows the seeded example: this is the example's address,
  * or undefined when the address has no placeholder. Real ids pass through untouched, and outside
- * check mode there is no example, so a placeholder is "not found" there.
+ * check mode there is no example, so a placeholder is "not found" there. The Exercise page asked
+ * for by itself (/exercises/[id]) is the seeded Simulation Exercise, in the catalog where it lives.
  */
 export function exampleAddress(pathname: string, checkMode: boolean): string | undefined {
-  if (!checkMode || !CATALOG_PAGE.test(pathname)) return undefined;
+  if (!checkMode) return undefined;
+  const alone = EXERCISE_ALONE.exec(pathname);
+  if (alone) return simulationAddress(alone[1]);
+  if (!CATALOG_PAGE.test(pathname)) return undefined;
   const segments = pathname.split("/");
   const example = segments.map((segment, i) => {
-    // A placeholder in angle brackets (<id>) is the same as in square ones; a bare <id> is known by the word before it.
+    // A bare [id] or <id> is known by the word before it.
     const d = decoded(segment);
-    const name = d.replace(/^<(.*)>$/, "[$1]");
+    const name = squared(segment);
     // The one bare <id> that is not the same as [exerciseId] is an Exercise: it is the seeded Simulation, the page that has most to show.
     if (d === "<id>" && segments[i - 1] === "exercises") return EXAMPLE["[simulationId]"];
     return EXAMPLE[name === "[id]" && i > 0 ? (BARE_ID[segments[i - 1]] ?? name) : name] ?? segment;

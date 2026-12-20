@@ -27,6 +27,34 @@ test("Exercise opens on the placeholder address with the seeded visualization-ba
   await expect(page.getByRole("button", { name: "Check answer" })).toBeVisible();
 });
 
+// The factory opens the Exercise page by itself, at /exercises/[id]: in check mode that is the seeded Simulation Exercise.
+for (const address of ["/exercises/[id]", "/exercises/%5Bid%5D", "/exercises/<id>"]) {
+  test(`Exercise opens on ${address} with the seeded Simulation Exercise, signed in by role`, async ({ page }) => {
+    const response = await open(page, "Student", address);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1, name: "Exercise: Trace the transport path" })).toBeVisible();
+    await expect(crumb(page, "Cell Biology")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Settings you can change" })).toBeVisible();
+    await expect(page.getByRole("group", { name: /^Question 1:/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Check answer" })).toBeVisible();
+  });
+}
+
+test("Exercise at /exercises/[id] works as the real page does: the Simulation runs and follows its setting", async ({ page }) => {
+  await open(page, "Student", "/exercises/[id]");
+  await expect(page.locator("iframe[title='Simulation']")).toHaveAttribute("sandbox", "allow-scripts");
+  const result = page.getByTestId("simulation-result");
+  await expect(result).toContainText("Particles: 60");
+  await page.getByRole("slider").fill("100");
+  await expect(result).toContainText("Particles: 100");
+});
+
+test("only a placeholder stands for the example: /exercises/<a real id> is still not a page", async ({ page }) => {
+  const response = await open(page, "Student", "/exercises/00000000-0000-4000-8000-000000001007");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "This page does not exist." })).toBeVisible();
+});
+
 test("SubjectDetail opens on the placeholder address with the seeded Subject", async ({ page }) => {
   await open(page, "Student", "/catalog/[id]");
   await expect(page.getByRole("heading", { level: 1, name: "Cell Biology" })).toBeVisible();
