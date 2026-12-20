@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
@@ -38,12 +38,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const c = catalog((await app()).db);
   const subject = await c.subject(id);
-  if (!subject) {
-    // A Lesson's id opens the CatalogEditor of its Subject, at that Lesson (as drafting a Lesson from Questions does).
-    const of = await lessonStore((await app()).db).subjectOf(id);
-    if (of) redirect(`/teacher/catalog/${of}#lesson-${id}`);
-    notFound();
-  }
+  if (!subject) notFound();
   const modules = await c.modules(id);
   const lessonsOf = await lessonStore((await app()).db).byModule(id);
   const lib = await library();
@@ -108,7 +103,6 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                 <div className="page-head">
                   <h3>{l.title}</h3>
                   <span className="spacer" />
-                  {l.drafted_by_assistant && <span className="badge info">{t.draftByAssistant}</span>}
                   <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
                 </div>
                 <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
