@@ -54,3 +54,11 @@ flow's later steps. This work was added and removed four times (f1230f7 added, a
 d2c7122 removed, 0259432 added) because one review read the sketch and the full flow and asked for the buttons,
 and the next read the tickets' split and asked for them out; nothing in the repository recorded the decision.
 This comment is that record.
+
+### The app bar's search field (decided in review, 2026-12-20)
+
+The sketch puts a `search "Search modules"` in the app bar of QuestionQueue, as it does on most pages. The shared
+app bar (`src/ui/AppBar.tsx`) has no search on any page, Student or Teacher, and no ticket or spec story says what
+that field searches (the only searchable thing the spec names is the Visualization library on MediaUpload, which has
+its own search). Adding an empty field here alone would invent behaviour and make QuestionQueue differ from every
+other page, so it is left out. If an app-wide search is wanted, it is new work for the whole shell, not this ticket.

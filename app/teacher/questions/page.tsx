@@ -55,7 +55,7 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
       </div>
       {trends.total === 0 ? <p className="muted">{t.trendsNone}</p> : (
         <>
-          <div className="two-up">
+          <div className="two-up even">
             <section className="panel" aria-label={t.trendsBySubject}>
               <h2>{t.trendsBySubject}</h2>
               <ul className="rows bars">
