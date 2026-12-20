@@ -72,7 +72,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
   }
   revalidatePath("/catalog", "layout");
-  const to = exercise ? `${back}/exercises/${exercise.id}` : back;
+  // Unpublished from its row on CatalogEditor: back to CatalogEditor.
+  const to = exercise && !(action === "unpublish" && text(form.get("from")) === "catalog") ? `${back}/exercises/${exercise.id}` : back;
   return seeOther(action === "builder" && exercise ? `${to}/simulation` : to);
 }
 

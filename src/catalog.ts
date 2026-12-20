@@ -18,6 +18,8 @@ export function catalog(db: Database) {
     if (!ID.test(id)) return undefined;
     return (await db.query<Subject>(`SELECT ${SUBJECT} FROM subjects WHERE id = $1${onlyPublished ? " AND status = 'published'" : ""}`, [id]))[0];
   };
+  const audit = (s: Subject, action: "publish" | "unpublish" | "delete") =>
+    db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, $4)", [newId(), s.title, s.id, action]);
   return {
     isId: (id: string) => ID.test(id),
     /** A Subject's title and Level from raw form values; undefined when there is no title. */
@@ -51,8 +53,36 @@ export function catalog(db: Database) {
     },
     async publish(id: string): Promise<Subject | undefined> {
       const s = (await db.query<Subject>(`UPDATE subjects SET status = 'published' WHERE id = $1 RETURNING ${SUBJECT}`, [id]))[0];
-      if (s) await db.query("INSERT INTO audit_log (id, item, subject_id, action) VALUES ($1, $2, $3, 'publish')", [newId(), s.title, s.id]);
+      if (s) await audit(s, "publish");
       return s;
+    },
+    /**
+     * Takes a Published Subject out of Students' Catalog at once, keeping everything in it and every
+     * Student's Attempts and progress, so they return on republish. Audited when it changed anything.
+     */
+    async unpublish(id: string): Promise<Subject | undefined> {
+      const s = await one(id, false);
+      if (!s) return undefined;
+      if (s.status !== "published") return s;
+      await db.query("UPDATE subjects SET status = 'draft' WHERE id = $1", [id]);
+      await audit(s, "unpublish");
+      return { ...s, status: "draft" };
+    },
+    /**
+     * Deletes a Subject for good: its Modules, Lessons and Exercises go with it, and so do Students'
+     * Attempts and opened Lessons in it. Students' Conversations asked from it stay in My questions;
+     * Question trends leaves them out. Audited. False when there was no such Subject.
+     */
+    async remove(id: string): Promise<boolean> {
+      const s = await one(id, false);
+      if (!s) return false;
+      await db.query("DELETE FROM subjects WHERE id = $1", [id]);
+      await audit(s, "delete");
+      return true;
+    },
+    /** The newest audit entries first, at most `limit`: what the Teacher reads on CatalogEditor. */
+    async latestAudit(limit = 20): Promise<AuditEntry[]> {
+      return db.query<AuditEntry>("SELECT item, subject_id, action, at FROM audit_log ORDER BY at DESC, id DESC LIMIT $1", [limit]);
     },
     async auditLog(): Promise<AuditEntry[]> {
       return db.query<AuditEntry>("SELECT item, subject_id, action, at FROM audit_log ORDER BY at, id");

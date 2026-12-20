@@ -31,6 +31,8 @@ export function textBlocks(body: string): TextBlock[] {
 /** Lessons inside Modules: the Teacher's Draft and Published copies, and what a Student has opened. */
 export function lessons(db: Database) {
   const cols = "id, module_id, title, body, position, status";
+  const audit = (l: Lesson, action: "lesson-unpublish" | "lesson-delete") =>
+    db.query("INSERT INTO audit_log (id, item, subject_id, action) SELECT $1, $2, subject_id, $3 FROM modules WHERE id = $4", [newId(), l.title, action, l.module_id]);
   const api = {
     isId: (id: string) => ID.test(id),
     input(p: { title: unknown; body: unknown }) {
@@ -68,6 +70,25 @@ export function lessons(db: Database) {
       const saved = (await db.query<Lesson>(`UPDATE lessons SET status = 'published', published_title = title, published_body = body WHERE id = $1 RETURNING ${cols}`, [id]))[0];
       if (saved) await exercises(db).publishWithLesson(id);
       return saved;
+    },
+    /**
+     * Takes a Published Lesson (and so its Exercises) away from Students at once; what Students opened
+     * and answered in it is kept and counts again on republish. Audited when it changed anything.
+     */
+    async unpublish(id: string): Promise<Lesson | undefined> {
+      const l = await api.get(id);
+      if (!l || l.status !== "published") return l;
+      await db.query("UPDATE lessons SET status = 'draft' WHERE id = $1", [id]);
+      await audit(l, "lesson-unpublish");
+      return { ...l, status: "draft" };
+    },
+    /** Deletes a Lesson with its Exercises and Students' progress on them. Audited. False when there was none. */
+    async remove(id: string): Promise<boolean> {
+      const l = await api.get(id);
+      if (!l) return false;
+      await db.query("DELETE FROM lessons WHERE id = $1", [id]);
+      await audit(l, "lesson-delete");
+      return true;
     },
     /** The Teacher's view of one Lesson, Draft or not. */
     async get(id: string): Promise<Lesson | undefined> {

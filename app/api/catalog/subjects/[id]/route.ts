@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { teacherOrResponse } from "@/ui/access";
@@ -16,9 +17,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   return seeOther(`/teacher/catalog/${id}`);
 }
 
-/** DELETE /api/catalog/subjects/:id: only the Teacher may; deleting a Subject is built with ticket 25. */
-export async function DELETE() {
+
+/** DELETE /api/catalog/subjects/:id: the Teacher deletes the Subject (CatalogEditor's confirmed form posts to .../delete). */
+export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const me = await teacherOrResponse();
   if (me instanceof Response) return me;
-  return new Response("Deleting a subject is not built yet", { status: 405 });
+  const { id } = await ctx.params;
+  if (!(await catalog((await app()).db).remove(id))) return new Response("Not found", { status: 404 });
+  revalidatePath("/catalog", "layout");
+  return new Response(null, { status: 204 });
 }

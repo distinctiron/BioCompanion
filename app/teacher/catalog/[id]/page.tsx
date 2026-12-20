@@ -24,6 +24,16 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
               <span className="muted ex-type">{t[TYPE_LABEL_KEY[e.type]]}</span>
               <span className={`badge ex-status ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
               <span className="ex-preview"><PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small /></span>
+              <span className="ex-actions">
+                {e.status === "published" && (
+                  <form action={`/api/catalog/exercises/${e.id}`} method="post" className="inline">
+                    <input type="hidden" name="subject" value={subjectId} />
+                    <input type="hidden" name="from" value="catalog" />
+                    <button name="action" value="unpublish" className="btn ghost small" aria-label={`${t.unpublishExercise}: ${e.title}`}>{t.unpublishBtn}</button>
+                  </form>
+                )}
+                <Link href={`/teacher/catalog/${subjectId}?delete=exercise:${e.id}`} scroll={false} className="btn ghost small" aria-label={`${t.deleteExercise}: ${e.title}`}>{t.deleteBtn}</Link>
+              </span>
             </li>
           ))}
         </ul>
@@ -33,11 +43,21 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
   );
 }
 
-/** CatalogEditor for one Subject: its title and Level, its Modules in order, and Publish. */
-export default async function EditSubjectPage({ params }: { params: Promise<{ id: string }> }) {
+/** What the delete confirmation is open for, from `?delete=`: the Subject, or one of its Lessons or Exercises. */
+type Deleting = { kind: "subject" } | { kind: "lesson" | "exercise"; id: string };
+function deleting(v: string | undefined): Deleting | undefined {
+  if (v === "subject") return { kind: "subject" };
+  const [kind, id] = (v ?? "").split(":");
+  return (kind === "lesson" || kind === "exercise") && id ? { kind, id } : undefined;
+}
+const count = (n: number, one: string, many: string) => (n === 1 ? one : many).replace("{n}", String(n));
+
+/** CatalogEditor for one Subject: its title and Level, its Modules in order, Publish, Unpublish and Delete. */
+export default async function EditSubjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ delete?: string }> }) {
   const me = await requireRole("Teacher");
   const { t, lang } = await labels(me);
   const { id } = await params;
+  const asked = deleting((await searchParams).delete);
   const c = catalog((await app()).db);
   const subject = await c.subject(id);
   if (!subject) notFound();
@@ -52,17 +72,41 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const exerciseHistory = await x.history(id);
   const historyLabel: Record<string, string> = { "exercise-publish": t.historyPublish, "exercise-unpublish": t.historyUnpublish, "exercise-delete": t.historyDelete };
   const published = subject.status === "published";
+  const allLessons = [...lessonsOf.values()].flat();
+  const allExercises = [...exercisesOf.values()].flat();
+  // DeleteItem: the confirmation, opened by a Delete on this page; nothing is deleted until it is confirmed.
+  const confirm = (() => {
+    if (asked?.kind === "subject") {
+      const contents = `${count(modules.length, t.nModule, t.nModules)}, ${count(allLessons.length, t.nLesson, t.nLessons)} ${t.and} ${count(allExercises.length, t.nExercise, t.nExercises)}`;
+      return { title: subject.title, detail: t.subjectHolds.replace("{contents}", contents), warning: t.subjectDeleteWarning, action: `/api/catalog/subjects/${id}/delete`, button: t.deleteSubject };
+    }
+    if (asked?.kind === "lesson") {
+      const l = allLessons.find((x) => x.id === asked.id);
+      return l && { title: l.title, warning: t.lessonDeleteWarning, action: `/api/catalog/lessons/${l.id}`, button: t.deleteLesson };
+    }
+    if (asked?.kind === "exercise") {
+      const e = allExercises.find((x) => x.id === asked.id);
+      return e && { title: e.title, warning: t.exerciseDeleteWarning, action: `/api/catalog/exercises/${e.id}`, button: t.deleteExercise };
+    }
+    return undefined;
+  })();
   return (
     <Shell person={me} active="/teacher/catalog">
       <div className="page-head">
         <h1>{t.editSubject}: {subject.title}</h1>
         <span className="spacer" />
         <span className={`badge ${published ? "ok" : "warn"}`}>{published ? t.published : t.draft}</span>
+        {published && (
+          <form action={`/api/catalog/subjects/${id}/unpublish`} method="post">
+            <button type="submit" className="btn ghost">{t.unpublishSubject}</button>
+          </form>
+        )}
+        <Link href={`/teacher/catalog/${id}?delete=subject`} scroll={false} className="btn ghost">{t.deleteSubject}</Link>
         <form action={`/api/catalog/subjects/${id}/publish`} method="post">
           <button type="submit" className="btn primary">{t.publish}</button>
         </form>
       </div>
-      {!published && <p className="muted">{t.subjectNotPublished}</p>}
+      <p className="muted">{published ? t.unpublishHint : t.subjectNotPublished}</p>
       <form className="form panel" action={`/api/catalog/subjects/${id}`} method="post">
         <div className="two">
           <label className="field">{t.subjectTitle}<input name="title" defaultValue={subject.title} required /></label>
@@ -117,6 +161,15 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                   <PreviewLink path={`/catalog/${id}/lessons/${l.id}`} label={`${t.previewLesson}: ${l.title}`} t={t} />
                 </div>
               </form>
+              <div className="actions" role="group" aria-label={`${t.publishing}: ${l.title}`}>
+                {l.status === "published" && (
+                  <form action={`/api/catalog/lessons/${l.id}`} method="post" className="inline">
+                    <input type="hidden" name="subject" value={id} />
+                    <button type="submit" name="action" value="unpublish" className="btn ghost">{t.unpublishLesson}</button>
+                  </form>
+                )}
+                <Link href={`/teacher/catalog/${id}?delete=lesson:${l.id}`} scroll={false} className="btn ghost">{t.deleteLesson}</Link>
+              </div>
               <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
                 <h4>{t.visualizations}</h4>
                 {(placed.get(l.id) ?? []).length === 0 && <p className="muted">{t.noPlacedVisualizations}</p>}
@@ -176,6 +229,25 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
           ))}
         </ul>
       </section>
+      {confirm && (
+        <div className="confirm-backdrop">
+          <dialog open className="confirm-dialog" aria-labelledby="delete-heading">
+            <h2 id="delete-heading">{t.deleteHeading.replace("{title}", confirm.title)}</h2>
+            {"detail" in confirm && <p>{confirm.detail}</p>}
+            <div className="alert warning" role="alert">
+              <strong>{t.cannotBeUndone}</strong>
+              <p>{confirm.warning}</p>
+            </div>
+            <div className="confirm-actions">
+              <Link href={`/teacher/catalog/${id}`} className="btn ghost" scroll={false} autoFocus>{t.cancel}</Link>
+              <form method="post" action={confirm.action}>
+                <input type="hidden" name="subject" value={id} />
+                <button type="submit" name="action" value="delete" className="btn danger">{confirm.button}</button>
+              </form>
+            </div>
+          </dialog>
+        </div>
+      )}
     </Shell>
   );
 }

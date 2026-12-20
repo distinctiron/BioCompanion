@@ -30,6 +30,9 @@ export type Trends = {
   bySubject: { subject: string | null; subjectId: string | null; count: number }[];
 };
 
+/** A Question asked from a Subject that has since been deleted leaves trends (its Conversation stays the Student's). */
+const KEPT_SUBJECT = "(c.page_subject_id IS NULL OR EXISTS (SELECT 1 FROM subjects s WHERE s.id = c.page_subject_id))";
+
 type Row = { content: string; page_subject: string | null; page_subject_id: string | null; page_kind: string | null; page_title: string | null };
 
 const normal = (text: string) => text.toLowerCase().replace(/[?!.\s]+/g, " ").trim();
@@ -55,7 +58,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
         await db.query<Row>(
           `SELECT m.content, c.page_subject, c.page_subject_id, c.page_kind, c.page_title
            FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1) AND ($2::uuid IS NULL OR c.page_subject_id = $2)`,
+           WHERE m.role = 'user' AND ($1::timestamptz IS NULL OR m.at >= $1) AND ($2::uuid IS NULL OR c.page_subject_id = $2) AND ${KEPT_SUBJECT}`,
           [since, filter.subjectId ?? null],
         )
       );
@@ -65,7 +68,7 @@ export function questionTrends(db: Database, now: () => Date = () => new Date())
         const before = new Date(now().getTime() - 2 * days * DAY_MS).toISOString();
         const [{ n }] = await db.query<{ n: number | string }>(
           `SELECT count(*) AS n FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
-           WHERE m.role = 'user' AND m.at >= $1 AND m.at < $2 AND ($3::uuid IS NULL OR c.page_subject_id = $3)`,
+           WHERE m.role = 'user' AND m.at >= $1 AND m.at < $2 AND ($3::uuid IS NULL OR c.page_subject_id = $3) AND ${KEPT_SUBJECT}`,
           [before, since, filter.subjectId ?? null],
         );
         const previous = Number(n);

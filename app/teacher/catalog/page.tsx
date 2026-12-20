@@ -4,17 +4,22 @@ import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
 import { app } from "@/app-context";
 import { catalog } from "@/catalog";
+import { auditText } from "@/ui/audit";
+import { formatDateTime } from "@/i18n/format";
 
-/** CatalogEditor: the Teacher's start page. Lists every Subject, Drafts too, and makes new ones. */
-export default async function CatalogEditorPage() {
+/** CatalogEditor: the Teacher's start page. Lists every Subject, Drafts too, makes new ones, and shows the audit log. */
+export default async function CatalogEditorPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const me = await requireRole("Teacher");
-  const { t } = await labels(me);
-  const subjects = await catalog((await app()).db).all();
+  const { t, lang } = await labels(me);
+  const { deleted } = await searchParams;
+  const c = catalog((await app()).db);
+  const [subjects, audit] = await Promise.all([c.all(), c.latestAudit()]);
   return (
     <Shell person={me} active="/teacher/catalog">
       <div className="page-head">
         <h1>{t.catalog}</h1>
       </div>
+      {deleted === "subject" && <div className="alert info" role="status">{t.subjectDeleted}</div>}
       <section className="panel">
         <h2>{t.allSubjects}</h2>
         <ul className="rows" aria-label={t.allSubjects}>
@@ -34,6 +39,15 @@ export default async function CatalogEditorPage() {
           <label className="field">{t.level}<input name="level" placeholder={t.levelPlaceholder} /></label>
           <div><button type="submit" className="btn primary">{t.createSubject}</button></div>
         </form>
+      </section>
+      <section className="panel">
+        <h2>{t.auditLog}</h2>
+        {audit.length === 0 && <p className="muted">{t.auditEmpty}</p>}
+        <ul className="rows" aria-label={t.auditLog}>
+          {audit.map((e, i) => (
+            <li key={i} className="row-item"><span>{auditText(e, t)}</span><span className="spacer" /><span className="muted">{formatDateTime(e.at, lang)}</span></li>
+          ))}
+        </ul>
       </section>
     </Shell>
   );
