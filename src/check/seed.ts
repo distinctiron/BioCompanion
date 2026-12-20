@@ -43,7 +43,7 @@ export async function seed(db: Database): Promise<void> {
   await x.publish(atp.id);
   await c.publish(cell.id);
   const genetics = await c.createSubject({ title: "Genetics", level: "2.g" });
-  await c.addModule(genetics.id, { name: "DNA", summary: "Structure of DNA" });
+  const dna = await c.addModule(genetics.id, { name: "DNA", summary: "Structure of DNA" });
   await c.publish(genetics.id);
   const hidden = await c.createSubject({ title: "Hidden draft", level: "A-Level biology" });
   const hiddenModule = await c.addModule(hidden.id, { name: "Secret module", summary: "" });
@@ -115,4 +115,7 @@ export async function seed(db: Database): Promise<void> {
       await db.query("INSERT INTO conversation_messages (id, conversation_id, role, content, at) VALUES ($1, $2, $3, $4, $5)", [newId(), id, role, content, at]);
     }
   }
+  // A Lesson the curriculum assistant drafted from Questions, still a Draft, so CatalogEditor shows one ("Draft by assistant").
+  const dihybrid = await l.add(dna.id, { title: "Dihybrid crosses", body: "A dihybrid cross follows two traits at once. Each parent passes one allele for each trait." }, { draftedByAssistant: true, from: { count: 31, theme: "Inheritance patterns" } });
+  await x.create({ lessonId: dihybrid!.id }, await mc("Predict the 9:3:3:1 ratio", "Which ratio does a dihybrid cross of two heterozygotes give?", ["9:3:3:1", "3:1", "1:1"], 0));
 }

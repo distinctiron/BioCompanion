@@ -5,7 +5,8 @@ import { lessons } from "@/lessons";
 import { teacherOrResponse } from "@/ui/access";
 
 /**
- * POST /api/catalog/lessons/:id: the Teacher saves the Lesson's working copy; with action=publish, publishes it too.
+ * POST /api/catalog/lessons/:id: with action=discard or move (module) the Teacher discards or moves a Draft Lesson;
+ * otherwise saves the Lesson's working copy; with action=publish, publishes it too.
  * action=unpublish takes it away from Students; action=delete deletes it (CatalogEditor asks first). Both are audited.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!done) return new Response("Not found", { status: 404 });
     revalidatePath("/catalog", "layout");
     return seeOther(action === "delete" ? back : `${back}#lesson-${id}`);
+  }
+  if (action === "discard") {
+    if (!(await l.discard(id))) return new Response("Not found", { status: 404 });
+    return seeOther(back);
+  }
+  if (action === "move") {
+    if (!(await l.move(id, String(form.get("module") ?? "")))) return new Response("Not found", { status: 404 });
+    return seeOther(`${back}#lesson-${id}`);
   }
   const input = l.input({ title: form.get("title"), body: form.get("body") });
   if (!input) return new Response("A lesson needs a title", { status: 400 });
