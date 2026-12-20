@@ -2,7 +2,7 @@ import { newId, type Database } from "./db/database";
 import { catalog, type Module, type Subject } from "./catalog";
 import { exercises } from "./exercises";
 
-export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published"; drafted_by_assistant: boolean };
+export type Lesson = { id: string; module_id: string; title: string; body: string; position: number; status: "draft" | "published"; drafted_by_assistant: boolean; drafted_from_count: number | null; drafted_from_theme: string | null };
 /** What a Student reads: the text as last published. */
 export type PublishedLesson = { id: string; module_id: string; subject_id: string; title: string; body: string };
 /** One block of Lesson text: an optional heading and a paragraph. Always plain text, never HTML. */
@@ -30,7 +30,7 @@ export function textBlocks(body: string): TextBlock[] {
 
 /** Lessons inside Modules: the Teacher's Draft and Published copies, and what a Student has opened. */
 export function lessons(db: Database) {
-  const cols = "id, module_id, title, body, position, status, drafted_by_assistant";
+  const cols = "id, module_id, title, body, position, status, drafted_by_assistant, drafted_from_count, drafted_from_theme";
   const api = {
     isId: (id: string) => ID.test(id),
     input(p: { title: unknown; body: unknown }) {
@@ -38,16 +38,33 @@ export function lessons(db: Database) {
       return title ? { title, body: typeof p.body === "string" ? p.body : "" } : undefined;
     },
     /** Adds a Draft Lesson at the end of the Module; undefined when there is no such Module. */
-    async add(moduleId: string, p: { title: string; body: string }, opts: { draftedByAssistant?: boolean } = {}): Promise<Lesson | undefined> {
+    async add(moduleId: string, p: { title: string; body: string }, opts: { draftedByAssistant?: boolean; from?: { count: number; theme: string } } = {}): Promise<Lesson | undefined> {
       if (!ID.test(moduleId)) return undefined;
       return (
         await db.query<Lesson>(
-          `INSERT INTO lessons (id, module_id, title, body, position, drafted_by_assistant)
-           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1), $5
+          `INSERT INTO lessons (id, module_id, title, body, position, drafted_by_assistant, drafted_from_count, drafted_from_theme)
+           SELECT $1, m.id, $3, $4, COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = m.id), 1), $5, $6, $7
            FROM modules m WHERE m.id = $2 RETURNING ${cols}`,
-          [newId(), moduleId, p.title.trim(), p.body, opts.draftedByAssistant === true],
+          [newId(), moduleId, p.title.trim(), p.body, opts.draftedByAssistant === true, opts.from?.count ?? null, opts.from?.theme ?? null],
         )
       )[0];
+    },
+    /** Moves a Draft Lesson, with its Exercises, to another Module of the same Subject; false when it cannot. */
+    async move(id: string, moduleId: string): Promise<boolean> {
+      if (!ID.test(id) || !ID.test(moduleId)) return false;
+      const moved = await db.query<{ id: string }>(
+        `UPDATE lessons SET module_id = $2, position = COALESCE((SELECT max(position) + 1 FROM lessons WHERE module_id = $2), 1)
+         WHERE id = $1 AND status = 'draft' AND module_id <> $2
+           AND (SELECT subject_id FROM modules WHERE id = lessons.module_id) = (SELECT subject_id FROM modules WHERE id = $2) RETURNING id`,
+        [id, moduleId],
+      );
+      if (moved.length) await db.query("UPDATE exercises SET module_id = $2 WHERE lesson_id = $1", [id, moduleId]);
+      return moved.length > 0;
+    },
+    /** Discards a Draft Lesson with its Exercises (a Published Lesson is not discarded); false when there is none. */
+    async discard(id: string): Promise<boolean> {
+      if (!ID.test(id)) return false;
+      return (await db.query("DELETE FROM lessons WHERE id = $1 AND status = 'draft' RETURNING id", [id])).length > 0;
     },
     /** The Module of the first Published Lesson of the Subject whose Published title is one of `titles`. */
     async moduleOfPublished(subjectId: string, titles: string[]): Promise<string | undefined> {
@@ -84,16 +101,11 @@ export function lessons(db: Database) {
     async get(id: string): Promise<Lesson | undefined> {
       return ID.test(id) ? (await db.query<Lesson>(`SELECT ${cols} FROM lessons WHERE id = $1`, [id]))[0] : undefined;
     },
-    /** The Subject a Lesson (Draft or not) belongs to: the Teacher's way from a Lesson's id to its CatalogEditor. */
-    async subjectOf(id: string): Promise<string | undefined> {
-      if (!ID.test(id)) return undefined;
-      return (await db.query<{ subject_id: string }>("SELECT m.subject_id FROM lessons l JOIN modules m ON m.id = l.module_id WHERE l.id = $1", [id]))[0]?.subject_id;
-    },
     /** The Lessons of a Subject grouped under each Module id, in order: Teacher's view. */
     async byModule(subjectId: string): Promise<Map<string, Lesson[]>> {
       const rows = ID.test(subjectId)
         ? await db.query<Lesson>(
-            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status, l.drafted_by_assistant FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
+            `SELECT l.id, l.module_id, l.title, l.body, l.position, l.status, l.drafted_by_assistant, l.drafted_from_count, l.drafted_from_theme FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.subject_id = $1 ORDER BY m.position, l.position`,
             [subjectId],
           )
         : [];

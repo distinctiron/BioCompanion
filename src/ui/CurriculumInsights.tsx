@@ -4,7 +4,7 @@ import { postJson } from "./post-json";
 
 export type InsightWords = {
   heading: string; you: string; reply: string; thinking: string; message: string; placeholder: string; send: string;
-  couldNot: string; paused: string; blocked: string; quick: { label: string; text: string }[];
+  aiNote: string; couldNot: string; paused: string; blocked: string; quick: { label: string; text: string }[];
 };
 type Line = { who: "you" | "reply"; text: string };
 
@@ -36,6 +36,7 @@ export function CurriculumInsights({ words, subjectId }: { words: InsightWords; 
   return (
     <section className="panel insights" aria-label={words.heading}>
       <h2>{words.heading}</h2>
+      <p className="muted">{words.aiNote}</p>
       <ul className="rows" aria-label={words.heading} aria-live="polite">
         {lines.map((l, i) => (
           <li key={i} className="row-item"><strong>{l.who === "you" ? words.you : words.reply}</strong><span className="insight-text">{l.text}</span></li>

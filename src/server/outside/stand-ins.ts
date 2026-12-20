@@ -116,7 +116,7 @@ export class StandInAi implements AiGateway {
     }
     const request = prompt.messages.at(-1)?.content ?? "";
     if (use === "simulation" && !this.scripted && request.includes("make it fail")) throw new AiFailure("unavailable", "stand-in-asked-to-fail");
-    const answer = this.scripted ? this.answer : use === "marking" ? markByOverlap(prompt) : use === "simulation" ? simulationReply(request) : this.answer;
+    const answer = this.scripted ? this.answer : use === "marking" ? markByOverlap(prompt) : use === "simulation" ? simulationReply(request) : use === "curriculum" && prompt.system.includes("Draft a short lesson") ? draftReply(this.answer) : this.answer;
     const words = answer.match(/\S+\s*/g) ?? [];
     if (this.partwayBreaksLeft > 0) {
       this.partwayBreaksLeft -= 1;
@@ -126,6 +126,17 @@ export class StandInAi implements AiGateway {
     for (const word of words) onChunk?.(word);
     return answer;
   }
+}
+
+/** Unscripted, the stand-in drafts a lesson of its fixed answer with two suggested exercises. */
+function draftReply(text: string): string {
+  return JSON.stringify({
+    lesson: text,
+    exercises: [
+      { title: "Check the idea", prompt: "Which statement fits the lesson?", options: ["The lesson's idea", "The opposite"], correct: 0 },
+      { title: "Apply the idea", prompt: "What happens next?", options: ["It follows the lesson", "Nothing", "It reverses"], correct: 0 },
+    ],
+  });
 }
 
 /**

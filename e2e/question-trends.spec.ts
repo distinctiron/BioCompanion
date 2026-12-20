@@ -104,6 +104,7 @@ test("Use question trends for curriculum insights (Teacher): see the questions, 
 
   // 3. Ask the curriculum assistant for insights (QuestionQueue)
   const insights = teacher.getByRole("region", { name: "Curriculum insights" });
+  await expect(insights).toContainText("Answers come from an AI and can be wrong.");
   await insights.getByRole("button", { name: "Summarize trends" }).click();
   await expect(insights.getByRole("listitem").nth(0)).toContainText("You");
   await expect(insights.getByRole("listitem").nth(1)).toContainText("This is the stand-in answer.");
@@ -125,14 +126,23 @@ test("Use question trends for curriculum insights (Teacher): see the questions, 
   await expect(lesson).toContainText("Draft by assistant");
   await expect(lesson).toContainText("Draft");
   await expect(lesson.getByLabel("Lesson text")).toHaveValue(/stand-in answer/);
+  await expect(lesson).toContainText(/From \d+ questions on Punnett/);
   const subjectId = teacher.url().match(/[0-9a-f]{8}-[0-9a-f-]{27}/)![0];
   const lessonId = (await lesson.getAttribute("id"))!.replace("lesson-", "");
+  // its suggested exercises are Drafts, each with Edit
+  const suggested = teacher.getByRole("list", { name: "Suggested exercises: Punnett" });
+  await expect(suggested.getByRole("listitem")).toHaveCount(2);
+  await expect(suggested).toContainText("Check the idea");
+  await expect(suggested.getByRole("listitem").first()).toContainText("Draft");
+  await expect(suggested.getByRole("link", { name: "Edit: Check the idea" })).toBeVisible();
+  const exerciseId = (await suggested.getByRole("link", { name: "Edit: Check the idea" }).getAttribute("href"))!.split("/").pop()!;
 
   // the draft is not visible to Students until published
   const student = await as(browser, "Student", `/catalog/${subjectId}`);
   await student.getByText("Module 1: DNA").click();
   await expect(student.getByRole("link", { name: /Punnett/ })).toHaveCount(0);
   expect((await student.request.get(`/catalog/${subjectId}/lessons/${lessonId}`)).status()).toBe(404);
+  expect((await student.request.get(`/catalog/${subjectId}/exercises/${exerciseId}`)).status()).toBe(404);
 
   // 5. Edit and publish the draft lesson (CatalogEditor)
   await lesson.getByLabel("Lesson title").fill("Two-trait Punnett squares");
@@ -143,6 +153,27 @@ test("Use question trends for curriculum insights (Teacher): see the questions, 
   await student.getByText("Module 1: DNA").click();
   await student.getByRole("link", { name: /Two-trait Punnett squares/ }).click();
   await expect(student.getByRole("main")).toContainText("Write the four gametes along each side.");
+  // the suggested exercises were published with the lesson
+  await expect(teacher.getByRole("list", { name: "Suggested exercises: Two-trait Punnett squares" }).getByRole("listitem").first()).toContainText("Published");
+  expect((await student.request.get(`/catalog/${subjectId}/exercises/${exerciseId}`)).status()).toBe(200);
+});
+
+test("the Teacher moves a drafted lesson to another module, and discards one with its suggested exercises (CatalogEditor)", async ({ browser }) => {
+  const teacher = await as(browser, "Teacher", "/teacher/questions");
+  await themes(teacher).getByRole("listitem").filter({ hasText: "Punnett" }).getByRole("button", { name: "Draft lesson from these questions" }).click();
+  const lesson = teacher.getByRole("form", { name: "Lesson: Punnett" });
+  await expect(lesson).toContainText("Draft by assistant");
+  await teacher.getByLabel("Module name").fill("Extra module");
+  await teacher.getByRole("button", { name: "Add module" }).click();
+  await expect(teacher.getByRole("region", { name: /^Module 2:/ })).toBeVisible();
+  await lesson.getByLabel("Move to module").selectOption({ index: 1 });
+  await lesson.getByRole("button", { name: "Move" }).click();
+  const moved = teacher.getByRole("region", { name: /^Module 2:/ });
+  await expect(moved.getByRole("form", { name: "Lesson: Punnett" })).toBeVisible();
+  await expect(moved.getByRole("list", { name: "Suggested exercises: Punnett" }).getByRole("listitem")).toHaveCount(2);
+  await moved.getByRole("form", { name: "Lesson: Punnett" }).getByRole("button", { name: "Discard" }).click();
+  await expect(teacher.getByRole("form", { name: "Lesson: Punnett" })).toHaveCount(0);
+  await expect(teacher.getByRole("list", { name: "Suggested exercises: Punnett" })).toHaveCount(0);
 });
 
 test("Question trends shows a question containing script literally, and a lesson drafted from questions stays a Draft until Publish", async ({ browser }) => {
@@ -179,6 +210,8 @@ test("Question trends shows a question containing script literally, and a lesson
   await expect(student.getByRole("link", { name: /Mitosis/ })).toHaveCount(0);
   expect((await student.request.get(`/catalog/${subjectId}/lessons/${lessonId}`)).status()).toBe(404);
   expect((await student.request.get(`/catalog/${subjectId}/lessons/${lessonId}?preview=1`)).status()).toBe(404);
+  const draftExercise = (await teacher.getByRole("list", { name: "Suggested exercises: Mitosis" }).getByRole("link", { name: "Edit: Check the idea" }).getAttribute("href"))!.split("/").pop()!;
+  expect((await student.request.get(`/catalog/${subjectId}/exercises/${draftExercise}`)).status()).toBe(404);
   // and a Student cannot publish, edit, delete or draft
   expect((await student.request.post(`/api/catalog/lessons/${lessonId}`, { form: { subject: subjectId, action: "publish", title: "Mine", body: "x" }, maxRedirects: 0 })).status()).toBe(403);
   expect((await student.request.post("/api/curriculum/draft", { form: { subject: subjectId, theme: "Mitosis" }, maxRedirects: 0 })).status()).toBe(403);
@@ -265,24 +298,4 @@ test("QuestionQueue follows the design at desktop and phone width, even for a qu
   await expectCardsSpaced(phone);
   await expectDraftOnEveryRow(phone);
   await expectTallControls(phone);
-});
-
-test("CatalogEditor opens for a Draft Lesson's id, at that Lesson, as for the seeded Draft by assistant", async ({ browser }) => {
-  const teacher = await as(browser, "Teacher", "/teacher/catalog");
-  await teacher.getByRole("link", { name: /Genetics/ }).first().click();
-  await expect(teacher).toHaveURL(/\/teacher\/catalog\/[0-9a-f-]{36}$/);
-  const drafted = teacher.locator("form[aria-label^='Lesson: ']").filter({ hasText: "Draft by assistant" }).first();
-  await expect(drafted).toContainText("Draft");
-  const lessonId = (await drafted.getAttribute("id"))!.replace("lesson-", "");
-  const subjectPath = new URL(teacher.url()).pathname;
-
-  const response = await teacher.goto(`/teacher/catalog/${lessonId}`);
-  expect(response?.status()).toBe(200);
-  await expect(teacher).toHaveURL(new RegExp(`${subjectPath}#lesson-${lessonId}$`));
-  await expect(teacher.getByRole("heading", { name: /Genetics/, level: 1 })).toBeVisible();
-  await expect(teacher.locator(`#lesson-${lessonId}`)).toContainText("Draft by assistant");
-
-  // a Student cannot reach it this way either
-  const student = await as(browser, "Student", "/catalog");
-  expect((await student.request.get(`/teacher/catalog/${lessonId}`, { maxRedirects: 0 })).status()).toBe(404);
 });

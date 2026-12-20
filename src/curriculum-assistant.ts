@@ -1,6 +1,7 @@
 import type { Database } from "./db/database";
 import { catalog } from "./catalog";
 import { lessons } from "./lessons";
+import { exercises } from "./exercises";
 import { questionTrends, type Trends } from "./question-trends";
 import type { BlockCategory } from "./server/outside/ai";
 import type { AskOutcome, AskRequest } from "./server/outside/guarded-ai";
@@ -77,14 +78,39 @@ export function curriculumAssistant(db: Database, ai: Ai, now: () => Date = () =
         use: "curriculum",
         freeText: group.questions.join("\n"),
         prompt: (checked) => ({
-          system: `${SYSTEM}\n\nDraft a short lesson for the theme ${JSON.stringify(title)} in the subject "${subject.title}" that answers the questions below: plain text, blocks separated by a blank line, a block may start with "## " for a heading, then a few suggested exercises as plain sentences.`,
+          system: `${SYSTEM}\n\nDraft a short lesson for the theme ${JSON.stringify(title)} in the subject "${subject.title}" that answers the questions below: reply with JSON only: {"lesson": plain text, blocks separated by a blank line, a block may start with "## " for a heading, "exercises": a few suggested multiple-choice exercises, each {"title", "prompt", "options": [two to four texts], "correct": index of the right option}}.`,
           messages: [{ role: "user", content: quoted(checked.split("\n")) }],
         }),
       });
       if (outcome.status !== "answered") return outcome;
-      const lesson = await lessons(db).add(moduleId, { title, body: outcome.text }, { draftedByAssistant: true });
+      const { body, suggested } = readDraft(outcome.text);
+      const lesson = await lessons(db).add(moduleId, { title, body }, { draftedByAssistant: true, from: { count: group.count, theme: title } });
       if (!lesson) return { status: "no-module" };
+      // The suggested exercises are Drafts tied to the Lesson: they reach Students only when it is published.
+      const x = exercises(db);
+      for (const raw of suggested.slice(0, 5)) {
+        const input = await x.input(raw);
+        if (input.ok) await x.create({ lessonId: lesson.id }, input.value);
+      }
       return { status: "drafted", subjectId: subject.id, lessonId: lesson.id };
     },
   };
+}
+
+/** The model's reply as a lesson text and raw suggested exercises; a reply that is not that JSON is all lesson text. */
+function readDraft(reply: string): { body: string; suggested: Record<string, unknown>[] } {
+  const json = /^\s*(?:```(?:json)?\s*)?([\s\S]*?)(?:\s*```)?\s*$/.exec(reply)?.[1] ?? reply;
+  try {
+    const v = JSON.parse(json) as { lesson?: unknown; exercises?: unknown };
+    if (v && typeof v.lesson === "string") {
+      const list = Array.isArray(v.exercises) ? v.exercises : [];
+      const suggested = list
+        .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
+        .map((e) => ({ type: "multiple-choice", title: e.title, prompt: e.prompt, options: Array.isArray(e.options) ? e.options : [], correct: String(e.correct) }));
+      return { body: v.lesson, suggested };
+    }
+  } catch {
+    /* plain text */
+  }
+  return { body: reply, suggested: [] };
 }

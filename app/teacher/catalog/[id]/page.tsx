@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PreviewLink } from "@/ui/preview";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
 import { labels } from "@/i18n/server";
@@ -12,7 +12,7 @@ import { formatDateTime } from "@/i18n/format";
 import { exercises as exerciseStore, TYPE_LABEL_KEY, type Exercise } from "@/exercises";
 
 /** A list of Exercises with the link that adds another. */
-function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subjectId: string; list: Exercise[]; label: string; addHref: string }) {
+function ExerciseList({ t, subjectId, list, label, addHref, edit }: { t: Labels; subjectId: string; list: Exercise[]; label: string; addHref: string; edit?: boolean }) {
   return (
     <div className="ex-group" aria-label={label} role="group">
       {list.length === 0 && <p className="muted">{t.noExercises}</p>}
@@ -23,6 +23,7 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
               <Link className="link ex-title" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
               <span className="muted ex-type">{t[TYPE_LABEL_KEY[e.type]]}</span>
               <span className={`badge ex-status ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+              {edit && <Link className="btn ghost small" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`} aria-label={`${t.edit}: ${e.title}`}>{t.edit}</Link>}
               <span className="ex-preview"><PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small /></span>
             </li>
           ))}
@@ -40,12 +41,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const c = catalog((await app()).db);
   const subject = await c.subject(id);
-  if (!subject) {
-    // A Lesson's id opens the CatalogEditor of its Subject, at that Lesson (as drafting a Lesson from Questions does).
-    const of = await lessonStore((await app()).db).subjectOf(id);
-    if (of) redirect(`/teacher/catalog/${of}#lesson-${id}`);
-    notFound();
-  }
+  if (!subject) notFound();
   const modules = await c.modules(id);
   const lessonsOf = await lessonStore((await app()).db).byModule(id);
   const lib = await library();
@@ -112,6 +108,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                   <span className="spacer" />
                   {l.drafted_by_assistant && <span className="badge info">{t.draftByAssistant}</span>}
                   <span className={`badge ${l.status === "published" ? "ok" : "warn"}`}>{l.status === "published" ? t.published : t.draft}</span>
+                  {l.drafted_by_assistant && l.drafted_from_count != null && <span className="muted">{t.draftFrom.replace("{n}", String(l.drafted_from_count)).replace("{theme}", l.drafted_from_theme ?? "")}</span>}
                 </div>
                 <label className="field">{t.lessonTitle}<input name="title" defaultValue={l.title} required /></label>
                 <label className="field">{t.lessonText}<textarea name="body" defaultValue={l.body} rows={8} /></label>
@@ -121,7 +118,18 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                   <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
                   <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
                   <PreviewLink path={`/catalog/${id}/lessons/${l.id}`} label={`${t.previewLesson}: ${l.title}`} t={t} />
+                  {l.status === "draft" && <button type="submit" name="action" value="discard" formNoValidate className="btn danger">{t.discardLesson}</button>}
                 </div>
+                {l.status === "draft" && modules.length > 1 && (
+                  <div className="row">
+                    <label className="field grow">{t.moveToModule}
+                      <select name="module" defaultValue={m.id}>
+                        {modules.map((o, n) => <option key={o.id} value={o.id}>{n + 1}. {o.name}</option>)}
+                      </select>
+                    </label>
+                    <button type="submit" name="action" value="move" formNoValidate className="btn ghost">{t.moveLesson}</button>
+                  </div>
+                )}
               </form>
               <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
                 <h4>{t.visualizations}</h4>
@@ -154,7 +162,8 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                   <Link href="/teacher/media" className="link">{t.uploadVisualization}</Link>
                 </form>
               </div>
-              <ExerciseList t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={`${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
+              {l.drafted_by_assistant && <h4>{t.suggestedExercises}</h4>}
+              <ExerciseList edit={l.drafted_by_assistant} t={t} subjectId={id} list={(exercisesOf.get(m.id) ?? []).filter((e) => e.lesson_id === l.id)} label={l.drafted_by_assistant ? `${t.suggestedExercises}: ${l.title}` : `${t.exercises}: ${l.title}`} addHref={`/teacher/catalog/${id}/exercises/new?lesson=${l.id}`} />
             </div>
           ))}
           <form className="form add-lesson" action={`/api/catalog/modules/${m.id}/lessons`} method="post" aria-label={`${t.addLesson}: ${m.name}`}>

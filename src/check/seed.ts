@@ -116,5 +116,6 @@ export async function seed(db: Database): Promise<void> {
     }
   }
   // A Lesson the curriculum assistant drafted from Questions, still a Draft, so CatalogEditor shows one ("Draft by assistant").
-  await l.add(dna.id, { title: "Dihybrid crosses", body: "A dihybrid cross follows two traits at once. Each parent passes one allele for each trait." }, { draftedByAssistant: true });
+  const dihybrid = await l.add(dna.id, { title: "Dihybrid crosses", body: "A dihybrid cross follows two traits at once. Each parent passes one allele for each trait." }, { draftedByAssistant: true, from: { count: 31, theme: "Inheritance patterns" } });
+  await x.create({ lessonId: dihybrid!.id }, await mc("Predict the 9:3:3:1 ratio", "Which ratio does a dihybrid cross of two heterozygotes give?", ["9:3:3:1", "3:1", "1:1"], 0));
 }

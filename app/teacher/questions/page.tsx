@@ -121,7 +121,7 @@ export default async function QuestionQueuePage({ searchParams }: { searchParams
         subjectId={subjectId}
         words={{
           heading: t.trendsInsights, you: t.assistantYou, reply: t.assistantReply, thinking: t.assistantThinking, message: t.trendsMessage, placeholder: t.trendsPlaceholder, send: t.assistantSend,
-          couldNot: t.assistantCouldNot, paused: t.assistantPaused, blocked: t.trendsBlocked,
+          aiNote: t.assistantAiNote, couldNot: t.assistantCouldNot, paused: t.assistantPaused, blocked: t.trendsBlocked,
           quick: [
             { label: t.trendsSummarize, text: t.trendsSummarizeText },
             { label: t.trendsGroup, text: t.trendsGroupText },

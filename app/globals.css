@@ -476,8 +476,6 @@ section.question > .question-actions { justify-content: flex-end; }
 .stats .tile { min-width: 0; }
 .stats .tile .stat, .bar-row > span, .row-item > span { overflow-wrap: anywhere; min-width: 0; }
 
-/* Question trends: comfortable touch targets for the filter button, and badges that read easily. */
-
 /* Simulation: the locked frame with its sliders and result beside the questions */
 .sim { display: grid; gap: 0.75rem; margin-bottom: 1rem; }
 .sim-stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0.5rem; }
@@ -516,6 +514,6 @@ section.question > .question-actions { justify-content: flex-end; }
 .builder input[type="text"] { width: 100%; }
 @media (max-width: 720px) { .question-box { padding: 0.5rem 0.65rem 0.75rem; } }
 /* Question trends: comfortable touch targets for the draft buttons and badges. */
-.theme-row .btn, .theme-row .badge, .page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
-.theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; }
+.theme-row .btn, .page-head .btn { min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
+.theme-row .badge { min-height: 2.25rem; padding-inline: 0.9rem; display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .theme-row > form, .theme-row > form .btn { width: 100%; } }
