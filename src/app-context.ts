@@ -192,11 +192,18 @@ export async function signInResponse(req: Request, person: Person, next: string,
   return seeOther(safeNext(next, startPage(person.role)), { "set-cookie": cookie });
 }
 
-/** A redirect to the sign-in page that signs the person out. */
-export async function signOutResponse(req: Request): Promise<Response> {
+/**
+ * A redirect to `path` (the sign-in page) that signs the person out. Inside the factory the
+ * session cookie may be the frame's (Partitioned, see signInCookie) or a plain one, and a browser
+ * keeps the two apart, so both are cleared.
+ */
+export async function signOutResponse(req: Request, path = "/login"): Promise<Response> {
   const { settings } = await app();
-  const cookie = sessionCookieHeader("", { https: isHttps(req), framed: inFactory(settings), maxAge: 0 });
-  return seeOther("/login", { "set-cookie": cookie });
+  const https = isHttps(req);
+  const res = seeOther(path);
+  res.headers.append("set-cookie", sessionCookieHeader("", { https, framed: inFactory(settings), maxAge: 0 }));
+  if (inFactory(settings) && !https) res.headers.append("set-cookie", sessionCookieHeader("", { https: true, framed: true, maxAge: 0 }));
+  return res;
 }
 
 export const notFound = () => new Response("Not found", { status: 404 });

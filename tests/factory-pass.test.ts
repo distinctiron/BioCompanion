@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { factoryPass } from "@/factory/pass";
+import { GET as signOut } from "../app/sign-out/route";
 import { personFromSession, resetApp } from "@/app-context";
 import { readCookie } from "@/cookies";
 import { SESSION_COOKIE } from "@/session";
@@ -63,6 +64,19 @@ describe("factory pass", () => {
     expect(cookie).toMatch(/^session=[^;]+; Path=\/; HttpOnly;/);
     expect(cookie).toMatch(/SameSite=None; Secure; Partitioned/);
     expect(cookie).not.toMatch(/SameSite=Lax/);
+  });
+
+  it("Sign out clears the cookie the pass set, over plain HTTP too", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    const pass = makePass({ email: "s@x.dk", name: "S", role: "Student", exp: inAnHour() });
+    await factoryPass(new Request(`http://127.0.0.1:3000/__factory/pass?pass=${encodeURIComponent(pass)}&next=/catalog`));
+    const res = await signOut(new Request("http://127.0.0.1:3000/sign-out"));
+    expect(res.status).toBe(303);
+    const cleared = res.headers.getSetCookie();
+    // A browser keeps a Partitioned cookie apart from an unpartitioned one of the same name: only a Partitioned one clears it.
+    expect(cleared).toContainEqual(expect.stringMatching(/^session=; .*Max-Age=0; SameSite=None; Secure; Partitioned$/));
+    // and a session the check sign-in made over plain HTTP (SameSite=Lax) still ends too.
+    expect(cleared).toContainEqual(expect.stringMatching(/^session=; .*Max-Age=0; SameSite=Lax$/));
   });
 
   it("only sends to a path on the app", async () => {

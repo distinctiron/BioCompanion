@@ -10,6 +10,5 @@ export async function POST(req: Request) {
   if (me instanceof Response) return me;
   const form = await req.formData();
   if ((await (await accountStore()).deleteAccount(me.id, String(form.get("confirm") ?? ""))) !== "deleted") return seeOther("/account?delete=1&error=confirm");
-  const out = await signOutResponse(req);
-  return seeOther("/login?deleted=1", { "set-cookie": out.headers.get("set-cookie")! });
+  return signOutResponse(req, "/login?deleted=1");
 }
