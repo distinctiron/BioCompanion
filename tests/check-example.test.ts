@@ -23,6 +23,17 @@ describe("check: a catalog route's placeholders stand for the seeded example", (
     expect(exampleAddress("/teacher/catalog/[id]/exercises/[exerciseId]", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${EXERCISE}`);
   });
 
+  it("a Subject written [subjectId] is the seeded Subject, and the SimulationBuilder's Exercise is the seeded Simulation Exercise", () => {
+    expect(exampleAddress("/teacher/catalog/[subjectId]", true)).toBe(`/teacher/catalog/${SUBJECT}`);
+    expect(exampleAddress("/teacher/catalog/[subjectId]/exercises/[exerciseId]", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+    expect(exampleAddress("/teacher/catalog/%5BsubjectId%5D/exercises/%5BexerciseId%5D", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${EXERCISE}`);
+    expect(exampleAddress("/teacher/catalog/[subjectId]/exercises/[exerciseId]/simulation", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${SIMULATION}/simulation`);
+    expect(exampleAddress("/teacher/catalog/[id]/exercises/[exerciseId]/simulation", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${SIMULATION}/simulation`);
+    expect(exampleAddress("/teacher/catalog/<id>/exercises/<id>/simulation", true)).toBe(`/teacher/catalog/${SUBJECT}/exercises/${SIMULATION}/simulation`);
+    expect(exampleAddress(`/teacher/catalog/${SUBJECT}/exercises/${EXERCISE}/simulation`, true)).toBeUndefined();
+    expect(exampleAddress("/teacher/catalog/[subjectId]/exercises/[exerciseId]/simulation", false)).toBeUndefined();
+  });
+
   it("a placeholder is known as a browser sends it too, with its brackets encoded", () => {
     expect(exampleAddress("/catalog/%5Bid%5D/exercises/%5BexerciseId%5D", true)).toBe(`/catalog/${SUBJECT}/exercises/${EXERCISE}`);
   });

@@ -5,6 +5,8 @@
  */
 const EXAMPLE: Record<string, string> = {
   "[id]": "00000000-0000-4000-8000-000000000004",
+  // The Subject by its own name, as the factory writes the Teacher's catalog routes (/teacher/catalog/[subjectId]/…).
+  "[subjectId]": "00000000-0000-4000-8000-000000000004",
   "[lessonId]": "00000000-0000-4000-8000-00000000000b",
   "[vizId]": "00000000-0000-4000-8000-000000001000",
   "[exerciseId]": "00000000-0000-4000-8000-000000001001",
@@ -68,12 +70,15 @@ export function exampleAddress(pathname: string, checkMode: boolean): string | u
   if (alone) return simulationAddress(alone[1]);
   if (!CATALOG_PAGE.test(pathname)) return undefined;
   const segments = pathname.split("/");
+  // The SimulationBuilder opens only a Simulation Exercise: there, any Exercise placeholder is the seeded Simulation.
+  const builder = segments[segments.length - 1] === "simulation";
   const example = segments.map((segment, i) => {
     // A bare [id] or <id> is known by the word before it.
     const d = decoded(segment);
     const name = squared(segment);
     // The one bare <id> that is not the same as [exerciseId] is an Exercise: it is the seeded Simulation, the page that has most to show.
     if (d === "<id>" && segments[i - 1] === "exercises") return EXAMPLE["[simulationId]"];
+    if (builder && segments[i - 1] === "exercises" && /^\[.+\]$/.test(name) && !SIMULATIONS.includes(name)) return EXAMPLE["[simulationId]"];
     return EXAMPLE[name === "[id]" && i > 0 ? (BARE_ID[segments[i - 1]] ?? name) : name] ?? segment;
   });
   return example.some((segment, i) => segment !== segments[i]) ? example.join("/") : undefined;
