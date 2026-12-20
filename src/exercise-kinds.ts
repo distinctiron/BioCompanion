@@ -1,4 +1,5 @@
 import type { ExerciseError, ExerciseType, Option } from "./exercises";
+import type { SimulationSettings } from "./simulation";
 
 /**
  * What the Teacher sets for the types with more than one scored part, Answer key included:
@@ -11,6 +12,8 @@ export type Settings = {
   steps?: string[];
   visualizationId?: string;
   labels?: { text: string; x: number; y: number }[];
+  /** A Simulation's code and sliders: run in the locked frame, so Students are given them (see src/simulation.ts). */
+  simulation?: SimulationSettings;
 };
 /** What a Student is given of those settings: the questions' choices, the steps shuffled, the labels without spots. */
 export type StudentSettings = {
@@ -18,6 +21,7 @@ export type StudentSettings = {
   steps?: string[];
   visualizationId?: string;
   labels?: string[];
+  simulation?: SimulationSettings;
 };
 export type Fields = Record<string, string[]>;
 export const QUESTION_SLOTS = 5;
@@ -85,7 +89,7 @@ export function shuffled(id: string, n: number): number[] {
 type Parts = { label: string; correct: boolean }[] | "no-answer";
 
 /** What each type does with its settings: read them from the form, hide the key from a Student, score the answers. */
-type Kind = { parse: (f: Fields) => Parsed; forStudent: (id: string, s: Settings) => StudentSettings; score: (id: string, s: Settings, a: Record<string, string>) => Parts };
+type Kind = { parse?: (f: Fields) => Parsed; forStudent: (id: string, s: Settings) => StudentSettings; score?: (id: string, s: Settings, a: Record<string, string>) => Parts };
 
 /** Each part right or wrong from the Student's answers; "no-answer" when nothing was answered. */
 const scoreQuickCheck = (_id: string, s: Settings, a: Record<string, string>): Parts => {
@@ -117,18 +121,22 @@ const quickCheckForStudent = (_id: string, s: Settings): StudentSettings => ({ q
 const orderingForStudent = (id: string, s: Settings): StudentSettings => ({ steps: shuffled(id, (s.steps ?? []).length).map((i) => s.steps![i]) });
 const labelDiagramForStudent = (_id: string, s: Settings): StudentSettings => ({ visualizationId: s.visualizationId, labels: (s.labels ?? []).map((l) => l.text) });
 
+const simulationForStudent = (_id: string, s: Settings): StudentSettings => ({ simulation: s.simulation });
+
 /** The types with settings of their own; the others (multiple choice) have none. */
 const KINDS: Partial<Record<ExerciseType, Kind>> = {
   "quick-check": { parse: parseQuickCheck, forStudent: quickCheckForStudent, score: scoreQuickCheck },
   ordering: { parse: parseOrdering, forStudent: orderingForStudent, score: scoreOrdering },
   "label-diagram": { parse: parseLabelDiagram, forStudent: labelDiagramForStudent, score: scoreLabelDiagram },
+  // No parse or score: a Simulation is not made in the exercise editor (see simulationInput) and is scored by the questions beside it (see scoredByQuestionsBeside).
+  simulation: { forStudent: simulationForStudent },
 };
 
 /** The type's settings from the raw form fields; why not, as a label name. */
-export const parseSettings = (type: ExerciseType, f: Fields): Parsed => KINDS[type]?.parse(f) ?? { ok: true, settings: {} };
+export const parseSettings = (type: ExerciseType, f: Fields): Parsed => KINDS[type]?.parse?.(f) ?? { ok: true, settings: {} };
 export const forStudent = (id: string, type: ExerciseType, s: Settings): StudentSettings => KINDS[type]?.forStudent(id, s) ?? {};
 /** Each part right or wrong from the Student's answers; "no-answer" when nothing was answered. */
-export const scoreParts = (id: string, type: ExerciseType, s: Settings, a: Record<string, string>): Parts => KINDS[type]?.score(id, s, a) ?? "no-answer";
+export const scoreParts = (id: string, type: ExerciseType, s: Settings, a: Record<string, string>): Parts => KINDS[type]?.score?.(id, s, a) ?? "no-answer";
 
 /** The settings as the form's fields again, to fill the editor in (the inverse of parseSettings). */
 export function formFields(s: Settings): Fields {

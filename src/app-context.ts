@@ -15,6 +15,8 @@ import { serverLog } from "./server/log";
 import { exercises } from "./exercises";
 import { shortAnswerMarker } from "./marking";
 import { assistant } from "./assistant";
+import { simulationAssistant } from "./simulation-assistant";
+import { myAccount } from "./my-account";
 
 /** What every request stands on: the settings, the database and the outside services. */
 export type App = { settings: Settings; db: Database; services: OutsideServices };
@@ -59,10 +61,21 @@ export async function exerciseStore() {
   return exercises(db, shortAnswerMarker(services.guarded.ai));
 }
 
+/** The Simulation assistant, over the Guarded AI. */
+export async function simulationAssistantStore() {
+  return simulationAssistant((await app()).services.guarded.ai);
+}
+
 /** The Assistant, over the Guarded AI. */
 export async function assistantStore() {
   const { db, services } = await app();
   return assistant(db, services.guarded.ai, now);
+}
+
+/** My account: a Student's own profile, data download and deletion, and the retention job. */
+export async function accountStore() {
+  const { db, services } = await app();
+  return myAccount(db, services.email, now);
 }
 
 export function app(): Promise<App> {
@@ -139,7 +152,7 @@ export function safeNext(next: string | null, fallback: string): string {
 /** The Set-Cookie that signs the person in (a Teacher, with the passkey used). */
 export async function signInCookie(req: Request, person: Person, passkeyId?: string, opts: { remember?: boolean } = {}): Promise<string> {
   const { settings, db } = await app();
-  await roster(db).markActive(person.id);
+  await roster(db).markActive(person.id, now());
   const value = sealSession({ personId: person.id, passkeyId }, settings.sessionSecret, now().getTime());
   return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
 }

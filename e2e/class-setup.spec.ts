@@ -71,17 +71,17 @@ test("Set up the class and invite students, as Teacher", async ({ page }) => {
   await page.getByRole("link", { name: "See who has joined" }).click();
   await expect(page).toHaveURL(/\/teacher\/roster$/);
   await expect(page.getByRole("heading", { name: "Class roster" })).toBeVisible();
-  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Joined", "Last active"]);
-  await expect(page.getByRole("cell", { name: "Ana Jensen" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Oliver Nielsen" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Mette Lund" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Joined", "Last active", "Actions"]);
+  await expect(page.getByRole("cell", { name: "Ana Jensen", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Oliver Nielsen", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Mette Lund", exact: true })).toHaveCount(0);
   // only name, join date and last active date: no emails, no results
   await expect(page.locator("body")).not.toContainText("@biology.example");
   await expect(page.getByRole("link", { name: "Invite more students" })).toBeVisible();
   await page.getByLabel("Search by name").fill("oliv");
   await page.getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("cell", { name: "Oliver Nielsen" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Ana Jensen" })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "Oliver Nielsen", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Ana Jensen", exact: true })).toHaveCount(0);
   // the roster fits a phone
   await page.setViewportSize({ width: 375, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);

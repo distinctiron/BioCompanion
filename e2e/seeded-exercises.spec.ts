@@ -3,8 +3,8 @@ import { test, expect } from "@playwright/test";
 // Check mode seeds with fixed ids: the Cell Biology Subject and, in its Membranes Module, a published
 // Ordering and a published label-the-diagram Exercise, so their pages have the same address every run.
 const CELL = "/catalog/00000000-0000-4000-8000-000000000004";
-const ORDERING = `${CELL}/exercises/00000000-0000-4000-8000-000000001001`;
-const LABEL = `${CELL}/exercises/00000000-0000-4000-8000-000000001003`;
+const ORDERING = `${CELL}/exercises/00000000-0000-4000-8000-000000001003`;
+const LABEL = `${CELL}/exercises/00000000-0000-4000-8000-000000001005`;
 
 test("The seeded Ordering and label-the-diagram Exercises open from SubjectDetail at their fixed addresses", async ({ page }) => {
   await page.goto(`/__check/sign-in?role=Student&next=${CELL}`);

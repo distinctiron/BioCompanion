@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
-import { exerciseInput, exercises, type ExerciseError } from "@/exercises";
+import { exercises, isBuilt, QUESTIONS, type ExerciseError } from "@/exercises";
+import { STARTER } from "@/simulation";
 import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
@@ -15,8 +16,16 @@ const keep = (form: FormData) => {
   return encodeURIComponent(JSON.stringify({
     title: one("title"), type: one("type"), instructions: one("instructions"), prompt: one("prompt"), points: one("points"), correct: one("correct"),
     correctFeedback: one("correctFeedback"), modelAnswer: one("modelAnswer"), incorrectFeedback: one("incorrectFeedback"), options: form.getAll("option").map((o) => text(o)), typeFields: Object.fromEntries(Object.entries(fields(form)).filter(([k]) => !PLAIN.includes(k))),
+    visualization: one("visualization"), rotate: one("rotate"), area: ["areaX", "areaY", "areaW", "areaH"].map(one), questions: questionsOf(form),
   }));
 };
+/** The questions beside a Visualization as the form posts them: three slots. */
+function questionsOf(form: FormData) {
+  return Array.from({ length: QUESTIONS }, (_, i) => ({
+    text: text(form.get(`q${i}text`)), format: text(form.get(`q${i}format`)), truth: text(form.get(`q${i}truth`)),
+    options: form.getAll(`q${i}option`).map((o) => text(o)), correct: text(form.get(`q${i}correct`)),
+  }));
+}
 /** Every field of the form but the few the editor handles itself, in order, for the type settings. */
 const fields = (form: FormData) => stringEntries(form, ["subject", "action", "module", "lesson"]);
 function text(v: FormDataEntryValue | null) { return typeof v === "string" ? v : ""; }
@@ -45,7 +54,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (action === "unpublish" && exercise) {
     await x.unpublish(id);
   } else {
-    const input = exerciseInput({
+    const input = await x.input({
+      visualization: form.get("visualization"), rotate: form.get("rotate"), areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
+      simulation: exercise?.settings?.simulation ?? STARTER,
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
       options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
@@ -56,10 +67,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       exercise = await x.create({ moduleId: text(form.get("module")) || undefined, lessonId: text(form.get("lesson")) || undefined }, input.value);
       if (!exercise) return refused(req, form, id, back, undefined, "errNoTarget", inFactory(settings));
     }
-    if (action === "publish" && exercise) await x.publish(exercise.id);
+    if (action === "publish" && exercise && !(await x.publish(exercise.id)) && exercise.type === "simulation" && !isBuilt(exercise.settings)) {
+      return refused(req, form, id, back, exercise.id, "errSimulationNotBuilt", inFactory(settings));
+    }
   }
   revalidatePath("/catalog", "layout");
-  return seeOther(exercise ? `${back}/exercises/${exercise.id}` : back);
+  const to = exercise ? `${back}/exercises/${exercise.id}` : back;
+  return seeOther(action === "builder" && exercise ? `${to}/simulation` : to);
 }
 
 /** Back to the editor with the reason and what was typed, instead of a bare error page. */

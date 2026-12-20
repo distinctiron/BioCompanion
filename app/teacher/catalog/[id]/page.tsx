@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PreviewLink } from "@/ui/preview";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
 import { requireRole } from "@/ui/access";
@@ -18,10 +19,11 @@ function ExerciseList({ t, subjectId, list, label, addHref }: { t: Labels; subje
       {list.length > 0 && (
         <ul className="rows" aria-label={label}>
           {list.map((e) => (
-            <li key={e.id} className="row-item cols">
-              <Link className="link" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
-              <span className="muted">{t[TYPE_LABEL_KEY[e.type]]}</span>
-              <span className={`badge ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+            <li key={e.id} className="row-item ex-row">
+              <Link className="link ex-title" href={`/teacher/catalog/${subjectId}/exercises/${e.id}`}>{e.title}</Link>
+              <span className="muted ex-type">{t[TYPE_LABEL_KEY[e.type]]}</span>
+              <span className={`badge ex-status ${e.status === "published" ? "ok" : "warn"}`}>{e.status === "published" ? t.published : t.draft}</span>
+              <span className="ex-preview"><PreviewLink path={`/catalog/${subjectId}/exercises/${e.id}`} label={`${t.previewExercise}: ${e.title}`} t={t} small /></span>
             </li>
           ))}
         </ul>
@@ -112,6 +114,7 @@ export default async function EditSubjectPage({ params }: { params: Promise<{ id
                 <div className="actions">
                   <button type="submit" name="action" value="save" className="btn ghost">{t.saveDraft}</button>
                   <button type="submit" name="action" value="publish" className="btn primary">{t.publishLesson}</button>
+                  <PreviewLink path={`/catalog/${id}/lessons/${l.id}`} label={`${t.previewLesson}: ${l.title}`} t={t} />
                 </div>
               </form>
               <div className="lesson-visualizations" role="group" aria-label={`${t.visualizations}: ${l.title}`}>
