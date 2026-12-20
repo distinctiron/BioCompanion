@@ -7,7 +7,7 @@ import { parseSimulation, type SimulationSettings } from "./simulation";
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];
 /** The types this app can write and score so far; the others are built by later work. */
-export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization"];
+export const BUILT_TYPES: ExerciseType[] = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"];
 
 /** The label (in src/i18n/labels.ts) that names each Exercise type. */
 export const TYPE_LABEL_KEY = {
@@ -229,6 +229,7 @@ function parse(raw: Record<string, unknown>, kind: Kind | undefined): ExerciseIn
   const prompt = str(raw.prompt);
   if (!prompt) return { ok: false, error: "errNeedPrompt" };
   const common = commonFields(raw, title, type, prompt);
+  if (type === "simulation") return simulationInput(raw);
   if (type === "visualization") {
     const visualizationId = str(raw.visualization);
     if (!ID.test(visualizationId) || !kind) return { ok: false, error: "errNeedVisualization" };
@@ -431,6 +432,11 @@ export function exercises(db: Database, mark?: ShortAnswerMarker) {
           [id, v.title, v.type, v.instructions, v.prompt, v.points, JSON.stringify(v.options), v.correctFeedback, v.incorrectFeedback, JSON.stringify(v.settings), v.modelAnswer, v.visualizationId, JSON.stringify(v.area), JSON.stringify(v.questions), v.rotate],
         )
       )[0];
+    },
+    /** Saves the Simulation the Simulation assistant built into the working copy, as `update` does: Students get it when it is published. */
+    async setSimulation(id: string, simulation: SimulationSettings): Promise<Exercise | undefined> {
+      if (!ID.test(id) || !parseSimulation(simulation)) return undefined;
+      return (await db.query<Exercise>(`UPDATE exercises SET settings = $2::jsonb WHERE id = $1 AND type = 'simulation' RETURNING ${COLS}`, [id, JSON.stringify({ simulation })]))[0];
     },
     /** The Teacher's view of one Exercise, Draft or not. */
     async get(id: string): Promise<Exercise | undefined> {

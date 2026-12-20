@@ -15,6 +15,7 @@ import { serverLog } from "./server/log";
 import { exercises } from "./exercises";
 import { shortAnswerMarker } from "./marking";
 import { assistant } from "./assistant";
+import { simulationAssistant } from "./simulation-assistant";
 import { myAccount } from "./my-account";
 
 /** What every request stands on: the settings, the database and the outside services. */
@@ -58,6 +59,11 @@ export async function siteOf(req: Request | Headers): Promise<Site> {
 export async function exerciseStore() {
   const { db, services } = await app();
   return exercises(db, shortAnswerMarker(services.guarded.ai));
+}
+
+/** The Simulation assistant, over the Guarded AI. */
+export async function simulationAssistantStore() {
+  return simulationAssistant((await app()).services.guarded.ai);
 }
 
 /** The Assistant, over the Guarded AI. */

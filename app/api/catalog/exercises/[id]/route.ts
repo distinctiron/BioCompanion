@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { exercises, QUESTIONS, type ExerciseError } from "@/exercises";
+import { STARTER } from "@/simulation-assistant";
 import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";
@@ -55,6 +56,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } else {
     const input = await x.input({
       visualization: form.get("visualization"), rotate: form.get("rotate"), areaX: form.get("areaX"), areaY: form.get("areaY"), areaW: form.get("areaW"), areaH: form.get("areaH"), questions: questionsOf(form),
+      simulation: exercise?.settings?.simulation ?? STARTER,
       title: form.get("title"), type: form.get("type"), instructions: form.get("instructions"), prompt: form.get("prompt"), points: form.get("points"),
       options: form.getAll("option"), modelAnswer: form.get("modelAnswer"), correct: form.get("correct"), fields: fields(form), correctFeedback: form.get("correctFeedback"), incorrectFeedback: form.get("incorrectFeedback"),
     });
@@ -68,7 +70,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (action === "publish" && exercise) await x.publish(exercise.id);
   }
   revalidatePath("/catalog", "layout");
-  return seeOther(exercise ? `${back}/exercises/${exercise.id}` : back);
+  const to = exercise ? `${back}/exercises/${exercise.id}` : back;
+  return seeOther(action === "builder" && exercise ? `${to}/simulation` : to);
 }
 
 /** Back to the editor with the reason and what was typed, instead of a bare error page. */

@@ -472,3 +472,13 @@ section.question > .question-actions { justify-content: flex-end; }
 .account-form { max-width: 28rem; }
 .account-form .btn, .account-action { justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem; }
 .account .field select { max-width: 28rem; }
+
+/* SimulationBuilder: chat, preview and the choice of adjustable settings, one column that stays readable on a phone. */
+.builder { display: grid; gap: 1.25rem; max-width: 52rem; }
+.builder .panel { margin-bottom: 0; }
+.chat { display: grid; gap: 0.5rem; margin: 0.75rem 0; max-height: 18rem; overflow-y: auto; }
+.chat-line { margin: 0; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.chat-line.you { border-color: var(--line); }
+.chat-line.problem { border-color: var(--accent); }
+.chat-line .btn { margin-left: 0.5rem; }
+.builder textarea { width: 100%; }

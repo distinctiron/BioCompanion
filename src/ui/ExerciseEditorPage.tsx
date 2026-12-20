@@ -10,6 +10,7 @@ import { BUILT_TYPES, EXERCISE_TYPES, QUESTIONS, TYPE_LABEL_KEY, areaInput, exer
 import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } from "../exercise-kinds";
+import { STARTER } from "../simulation-assistant";
 import { LabelSpots } from "./LabelSpots";
 import { VisualizationSettings } from "./VisualizationSettings";
 import { TypeSwitch } from "./TypeSwitch";
@@ -206,6 +207,16 @@ export async function ExerciseEditorPage(props: { subjectId: string; exerciseId?
               point: t.markArea, startView: t.startViewNote,
             }}
           />
+        </section>
+        <section className="panel form" data-for-type="simulation" hidden={chosenType !== "simulation"}>
+          <h2>{t.simSettingsHeading}</h2>
+          <p className="muted">{t.simSettingsHint}</p>
+          <p className="muted" role="status">
+            {saved?.settings?.simulation && saved.settings.simulation.code !== STARTER.code ? `${t.simSavedWith}: ${saved.settings.simulation.adjustable.length}.` : t.simNotBuilt}
+          </p>
+          <div className="actions"><button type="submit" name="action" value="builder" className="btn primary">{t.openSimulationBuilder}</button></div>
+        </section>
+        <section className="panel form" data-for-type="visualization simulation" hidden={chosenType !== "visualization" && chosenType !== "simulation"}>
           <h3>{t.questionsBeside}</h3>
           <p className="muted">{t.questionsHint}</p>
           {questions.map((q, i) => (
