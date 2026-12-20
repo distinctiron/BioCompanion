@@ -1,27 +1,46 @@
-import { del, issueSignedToken, presignUrl, put } from "@vercel/blob";
-import { linkLifetimeMs, type Storage } from "./storage";
+import type { MediaStore } from "./storage";
 
-/** The real file storage adapter: private Vercel Blob, read through presigned links. */
-export class BlobStorage implements Storage {
-  constructor(
-    private readonly token: string,
-    private readonly lifetimeMs = linkLifetimeMs,
-  ) {}
-
-  async put(pathname: string, body: Uint8Array | Blob | ReadableStream, contentType: string) {
-    const data = body instanceof Uint8Array ? Buffer.from(body) : body;
-    const blob = await put(pathname, data, { access: "private", contentType, addRandomSuffix: true, token: this.token });
-    return { pathname: blob.pathname };
-  }
-
-  async link(pathname: string) {
-    const validUntil = Date.now() + this.lifetimeMs;
-    const signed = await issueSignedToken({ token: this.token, pathname, operations: ["get"], validUntil });
-    const { presignedUrl } = await presignUrl(signed, { operation: "get", pathname, validUntil, access: "private" });
-    return presignedUrl;
-  }
-
-  async remove(pathname: string) {
-    await del(pathname, { token: this.token });
-  }
+/** The real media store adapter: private Vercel Blob. */
+export function blobMedia(token: string): MediaStore {
+  return {
+    async uploadTarget(key, contentType, maxBytes, validUntil = Date.now() + 60 * 60_000) {
+      const { generateClientTokenFromReadWriteToken } = await import("@vercel/blob/client");
+      const clientToken = await generateClientTokenFromReadWriteToken({
+        token, pathname: key, allowedContentTypes: [contentType], maximumSizeInBytes: maxBytes, validUntil, addRandomSuffix: false, allowOverwrite: false,
+      });
+      return { via: "blob", clientToken };
+    },
+    async put(key, data, contentType) {
+      const { put } = await import("@vercel/blob");
+      const blob = await put(key, Buffer.from(data), { access: "private", contentType, token, addRandomSuffix: false });
+      return { key: blob.pathname };
+    },
+    async head(key, bytes) {
+      const { get } = await import("@vercel/blob");
+      const found = await get(key, { access: "private", token });
+      if (!found || !found.stream) return undefined;
+      const reader = found.stream.getReader();
+      const parts: Uint8Array[] = [];
+      let have = 0;
+      while (have < bytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        have += value.length;
+      }
+      await reader.cancel();
+      const start = new Uint8Array(Buffer.concat(parts).subarray(0, bytes));
+      return { size: found.blob.size ?? have, start };
+    },
+    async read(key) {
+      const { get } = await import("@vercel/blob");
+      const found = await get(key, { access: "private", token });
+      if (!found) return undefined;
+      return new Uint8Array(await new Response(found.stream).arrayBuffer());
+    },
+    async remove(key) {
+      const { del } = await import("@vercel/blob");
+      await del(key, { token });
+    },
+  };
 }

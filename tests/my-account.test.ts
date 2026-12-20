@@ -13,7 +13,7 @@ import { people } from "@/people";
 import { standInOutside } from "@/server/outside/stand-ins";
 import { myAccount } from "@/my-account";
 import { roster } from "@/roster";
-import type { Email, Mailer } from "@/services";
+import type { Email, EmailMessage } from "@/services";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -21,8 +21,8 @@ async function setup() {
   const db = await openCheckDatabase({ seed: false });
   await migrate(db);
   const klass = await classes(db).create({ name: "Biology 2.g", level: "2.g" });
-  const sent: Email[] = [];
-  const mailer: Mailer = { async send(e) { sent.push(e); } };
+  const sent: EmailMessage[] = [];
+  const mailer: Email = { async send(e) { sent.push(e); } };
   let clock = new Date();
   const now = () => new Date(clock);
   const made = await joining(db).signUp(

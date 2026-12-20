@@ -1,5 +1,5 @@
 import type { Database } from "./db/database";
-import type { Mailer } from "./services";
+import type { Email } from "./services";
 import type { Lang } from "./i18n/labels";
 import { LABELS } from "./i18n/labels";
 import { MIN_PASSWORD_LENGTH } from "./join-code";
@@ -35,7 +35,7 @@ const monthsBefore = (d: Date, months: number) => {
  * Attempts of deleted accounts are removed, and accounts unused for 12 months are deleted after
  * a warning email a month before. Only Student accounts are touched; the Teacher's never.
  */
-export function myAccount(db: Database, mailer: Mailer, now: () => Date = () => new Date()) {
+export function myAccount(db: Database, mailer: Email, now: () => Date = () => new Date()) {
   const student = async (id: string) =>
     (
       await db.query<{ name: string; email: string; language: Lang; created_at: string; last_active_at: string | null; password_hash: string | null }>(

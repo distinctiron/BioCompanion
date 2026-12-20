@@ -8,7 +8,7 @@ import { app, jsonBody, notFound } from "../app-context";
  */
 export async function checkAi(req: Request): Promise<Response> {
   const { settings, services } = await app().catch(() => ({ settings: { checkMode: false }, services: undefined }));
-  const check = services?.guarded.check;
+  const check = services?.check;
   if (!settings.checkMode || !check) return notFound();
   if (req.method === "POST") {
     const body = await jsonBody(req);
@@ -18,5 +18,5 @@ export async function checkAi(req: Request): Promise<Response> {
     if (body.guard === "up") check.ai.guardIsUp();
     return Response.json({ ok: true });
   }
-  return Response.json({ mainModelPrompts: check.ai.promptsToMainModel(), guardBlockCounts: await services!.guarded.guardBlockCounts(), logLines: check.logLines() });
+  return Response.json({ mainModelPrompts: check.ai.promptsToMainModel(), guardBlockCounts: await services!.guardBlockCounts(), logLines: check.logLines() });
 }

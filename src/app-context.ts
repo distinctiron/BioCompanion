@@ -59,18 +59,18 @@ export async function siteOf(req: Request | Headers): Promise<Site> {
 /** The Exercises, with short answers marked by the AI behind the Guard. */
 export async function exerciseStore() {
   const { db, services } = await app();
-  return exercises(db, shortAnswerMarker(services.guarded.ai));
+  return exercises(db, shortAnswerMarker(services.ai));
 }
 
 /** The Simulation assistant, over the Guarded AI. */
 export async function simulationAssistantStore() {
-  return simulationAssistant((await app()).services.guarded.ai);
+  return simulationAssistant((await app()).services.ai);
 }
 
 /** The Assistant, over the Guarded AI. */
 export async function assistantStore() {
   const { db, services } = await app();
-  return assistant(db, services.guarded.ai, now);
+  return assistant(db, services.ai, now);
 }
 
 /** My account: a Student's own profile, data download and deletion, and the retention job. */
@@ -82,14 +82,14 @@ export async function accountStore() {
 /** The curriculum assistant, over the Guarded AI. */
 export async function curriculumStore() {
   const { db, services } = await app();
-  return curriculumAssistant(db, services.guarded.ai, now);
+  return curriculumAssistant(db, services.ai, now);
 }
 
 export function app(): Promise<App> {
   globalCache.__bioApp ??= (async () => {
     const settings = readSettings();
     const db = settings.checkMode ? await openCheckDatabase() : await openPostgres(settings.databaseUrl!);
-    const services = outsideServices(settings, undefined, db);
+    const services = outsideServices(settings, { db });
     if (settings.checkMode) await seedMedia(db, services.media, settings.sessionSecret);
     return { settings, db, services };
   })();

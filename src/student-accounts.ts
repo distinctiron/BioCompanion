@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { newId, type Database } from "./db/database";
-import type { Mailer } from "./services";
+import type { Email } from "./services";
 import type { Person } from "./people";
 import { LABELS } from "./i18n/labels";
 import { MIN_PASSWORD_LENGTH } from "./join-code";
@@ -43,7 +43,7 @@ export type ResetResult = { ok: true; person: Person } | { ok: false; error: "pa
  * Student accounts: signing in with email and password, and resetting a forgotten password
  * by an emailed link. Only Students have a password; the Teacher never signs in with one.
  */
-export function studentAccounts(db: Database, mailer: Mailer, opts: { now?: () => Date } = {}) {
+export function studentAccounts(db: Database, mailer: Email, opts: { now?: () => Date } = {}) {
   const now = opts.now ?? (() => new Date());
   const student = async (email: string) =>
     (

@@ -12,7 +12,7 @@ import { assistant } from "@/assistant";
 import { people } from "@/people";
 import { standInOutside } from "@/server/outside/stand-ins";
 import { roster } from "@/roster";
-import type { Mailer } from "@/services";
+import type { Email } from "@/services";
 
 async function setup() {
   const db = await openCheckDatabase({ seed: false });
@@ -39,7 +39,7 @@ async function setup() {
   if (!input.ok) throw new Error(input.error);
   const e = (await x.create({ moduleId: m.id }, input.value))!;
   await x.publish(e.id);
-  const mailer: Mailer = { async send() {} };
+  const mailer: Email = { async send() {} };
   return { db, maya, raj, teacher, x, e, c, ai: assistant(db, so.outside.ai, () => new Date()), accounts: studentAccounts(db, mailer) };
 }
 

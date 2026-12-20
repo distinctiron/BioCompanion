@@ -5,14 +5,14 @@ import { classes } from "@/class";
 import { joining } from "@/joining";
 import { studentAccounts } from "@/student-accounts";
 import { people } from "@/people";
-import type { Email, Mailer } from "@/services";
+import type { Email, EmailMessage } from "@/services";
 
 async function fresh() {
   const db = await openCheckDatabase({ seed: false });
   await migrate(db);
   const klass = await classes(db).create({ name: "Biology 2.g", level: "2.g" });
-  const sent: Email[] = [];
-  const mailer: Mailer = { async send(e) { sent.push(e); } };
+  const sent: EmailMessage[] = [];
+  const mailer: Email = { async send(e) { sent.push(e); } };
   return { db, klass, sent, join: joining(db), accounts: studentAccounts(db, mailer) };
 }
 

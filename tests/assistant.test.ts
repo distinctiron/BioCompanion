@@ -8,8 +8,7 @@ import { catalog } from "@/catalog";
 import { lessons } from "@/lessons";
 import { exercises, exerciseInput } from "@/exercises";
 import { media } from "@/media";
-import { outsideServices } from "@/services";
-import { readSettings } from "@/settings";
+import { memoryMedia } from "@/server/outside/storage";
 import { askedFromLabel } from "@/ui/asked-from";
 import { LABELS } from "@/i18n/labels";
 
@@ -186,7 +185,7 @@ describe("asking the Assistant", () => {
   it("names a Visualization only when a Student may see it: in a Published Lesson of this Subject", async () => {
     const { ask, db, so } = await setup();
     const c = catalog(db);
-    const md = media(db, outsideServices(readSettings({ FACTORY_CHECK: "1" })).media, "secret");
+    const md = media(db, memoryMedia(), "secret");
     const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const s = await c.createSubject({ title: "Cells", level: "" });
     const other = await c.createSubject({ title: "Genetics", level: "" });

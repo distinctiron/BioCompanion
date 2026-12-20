@@ -5,7 +5,7 @@
  *   AI_GATEWAY_API_KEY=… RESEND_API_KEY=… BLOB_READ_WRITE_TOKEN=… npm run test:real
  */
 import { describe, expect, it } from "vitest";
-import { BlobStorage } from "./blob-storage";
+import { blobMedia } from "./blob-storage";
 import { GatewayAi } from "./gateway-ai";
 import { ResendEmail } from "./resend-email";
 
@@ -41,20 +41,15 @@ describe.skipIf(!env.RESEND_API_KEY)("the real email", () => {
   }, 30_000);
 });
 
-describe.skipIf(!env.BLOB_READ_WRITE_TOKEN)("the real file storage", () => {
-  it("serves a file through its link, and the link stops working once its time is up", async () => {
-    const storage = new BlobStorage(env.BLOB_READ_WRITE_TOKEN!, 5_000);
-    const { pathname } = await storage.put("checks/real-service.png", new Uint8Array([137, 80, 78, 71]), "image/png");
+describe.skipIf(!env.BLOB_READ_WRITE_TOKEN)("the real media store", () => {
+  it("keeps a file privately, reads it back, and removes it", async () => {
+    const store = blobMedia(env.BLOB_READ_WRITE_TOKEN!);
+    const { key } = await store.put(`checks/real-service-${Date.now()}.png`, new Uint8Array([137, 80, 78, 71]), "image/png");
     try {
-      const link = await storage.link(pathname);
-      const now = await fetch(link);
-      expect(now.ok).toBe(true);
-      expect(new Uint8Array(await now.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
-
-      await new Promise((resolve) => setTimeout(resolve, 8_000));
-      expect((await fetch(link)).ok).toBe(false);
+      expect(await store.read(key)).toEqual(new Uint8Array([137, 80, 78, 71]));
+      expect(await store.head(key, 2)).toMatchObject({ size: 4 });
     } finally {
-      await storage.remove(pathname);
+      await store.remove(key);
     }
   }, 60_000);
 });

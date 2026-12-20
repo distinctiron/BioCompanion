@@ -4,7 +4,6 @@ import { Outbox } from "./email";
 import { createOutside } from "./outside";
 import { MemoryRecords } from "./records";
 import { memorySink, serverLog } from "../log";
-import { MemoryStorage } from "./storage";
 
 /**
  * The stand-in AI Gateway. By default its Guard blocks as personal text holding an email
@@ -186,12 +185,11 @@ export function standInOutside(options: { teacherEmail?: string; guardTimeoutMs?
   const email = new Outbox();
   const records = new MemoryRecords();
   const clock = new StandInClock();
-  const storage = new MemoryStorage(clock.now);
   const logs = memorySink();
   const log = serverLog(logs.sink);
   const outside = createOutside(
-    { gateway: ai, email, storage, records, log },
+    { gateway: ai, email, records, log },
     { teacherEmail: options.teacherEmail ?? "teacher@example.org", now: clock.now, guardTimeoutMs: options.guardTimeoutMs },
   );
-  return { outside, ai, email, storage, records, clock, log, logs };
+  return { outside, ai, email, records, clock, log, logs };
 }

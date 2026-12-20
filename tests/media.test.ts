@@ -4,8 +4,7 @@ import { migrate } from "@/db/migrate";
 import { catalog } from "@/catalog";
 import { lessons } from "@/lessons";
 import { media, MAX_BYTES } from "@/media";
-import { outsideServices } from "@/services";
-import { readSettings } from "@/settings";
+import { memoryMedia } from "@/server/outside/storage";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -13,7 +12,7 @@ const text = (s: string) => new TextEncoder().encode(s);
 async function setup(now = () => Date.now()) {
   const db = await openCheckDatabase({ seed: false });
   await migrate(db);
-  const store = outsideServices(readSettings({ FACTORY_CHECK: "1" })).media;
+  const store = memoryMedia();
   const c = catalog(db);
   const s = await c.createSubject({ title: "Cells", level: "" });
   const m = await c.addModule(s.id, { name: "Membranes", summary: "" });
@@ -140,7 +139,7 @@ describe("check mode's seeded Visualization", () => {
     const ids = [];
     for (let i = 0; i < 2; i++) {
       const db = await openCheckDatabase();
-      const store = outsideServices(readSettings({ FACTORY_CHECK: "1" })).media;
+      const store = memoryMedia();
       await seedMedia(db, store, "secret");
       const md = media(db, store, "secret");
       const [viz] = await md.library();

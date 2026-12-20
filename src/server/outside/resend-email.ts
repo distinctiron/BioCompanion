@@ -6,12 +6,17 @@ import type { Email, EmailMessage } from "./email";
  */
 const from = "Biology Companion <onboarding@resend.dev>";
 
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
 /** The real email adapter: Resend's HTTP API. */
 export class ResendEmail implements Email {
-  constructor(private readonly apiKey: string) {}
+  constructor(
+    private readonly apiKey: string,
+    private readonly fetchFn: Fetch = (url, init) => fetch(url, init),
+  ) {}
 
   async send(message: EmailMessage) {
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await this.fetchFn("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text }),
