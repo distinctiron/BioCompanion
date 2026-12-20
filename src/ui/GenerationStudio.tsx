@@ -5,19 +5,21 @@ import { simulationDocument } from "../simulation";
 import type { StudioAnswer, StudioDraft } from "../studio";
 import { postJson } from "./post-json";
 import { SimulationFrame } from "./SimulationFrame";
+import { StudioExerciseTry, type TryWords } from "./StudioExerciseTry";
 
 /** The studio's kinds and ratings, in the order of the Danish words (the values sent are always these). */
 const KINDS = ["Visualization", "Quick knowledge check", "Multiple choice", "Label the diagram", "Short answer", "Ordering", "Visualization-based", "Simulation"];
 const RATINGS = ["Very useful", "Somewhat", "Not useful"];
 
 export type StudioWords = {
-  heading: string; make: string; kinds: string[]; assistant: string; message: string; placeholder: string; send: string;
+  heading: string; make: string; newDraft: string; kinds: string[]; assistant: string; message: string; placeholder: string; send: string;
   you: string; thinking: string; aiNote: string; conversation: string; noConversation: string;
   preview: string; draftBadge: string; approvedBadge: string; studentPreview: string; previewNote: string; nothingYet: string;
   reviewGate: string; checked: string; askForChanges: string; approve: string; gateRule: string; notChecked: string; approved: string; changesHint: string;
   feedback: string; useful: string; ratings: string[]; whatChange: string; sendFeedback: string; feedbackSaved: string; feedbackFailed: string;
   couldNot: string; unusable: string; blocked: string; retry: string;
   frame: { loading: string; failed: string; title: string; settings: string; result: string; needsScripts: string; play: string; pause: string; reset: string };
+  tryIt: TryWords;
 };
 type Line = { role: "you" | "assistant" | "problem"; text: string };
 
@@ -25,6 +27,7 @@ type Line = { role: "you" | "assistant" | "problem"; text: string };
  * GenerationStudio: the Teacher describes what to make, the assistant drafts it, and the draft runs in the
  * student preview (the locked Simulation frame: nothing saved or counted). Approve draft needs the accuracy
  * box ticked (the server refuses otherwise); Ask for changes keeps it a draft. A failure keeps the last draft.
+ * An exercise draft is tried in its own form (StudioExerciseTry). New draft starts afresh: Make can be chosen again.
  */
 export function GenerationStudio({ initial, words }: { initial: StudioDraft | null; words: StudioWords }) {
   const [kind, setKind] = useState(initial?.kind ?? KINDS[0]);
@@ -76,6 +79,22 @@ export function GenerationStudio({ initial, words }: { initial: StudioDraft | nu
     setWaiting(false);
   }
 
+  /** New draft: the open draft stays as it is (approved ones in the list); the page starts afresh, with Make open. */
+  function newDraft() {
+    setDraft(null);
+    setLines([]);
+    setText("");
+    setFailedText("");
+    setBlocked(false);
+    setChecked(false);
+    setGate("");
+    setFeedback("");
+    setFeedbackStatus("");
+    setPreviewOn(true);
+    // A reopened draft is in the address (?draft=): a reload should not bring it back.
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }
+
   async function approve() {
     if (!draft) return;
     const res = await postJson("/studio/api/approve", { draftId: draft.id, checked }).catch(() => undefined);
@@ -92,7 +111,7 @@ export function GenerationStudio({ initial, words }: { initial: StudioDraft | nu
     if (res?.ok) setFeedback("");
   }
 
-  const doc = draft && simulationDocument({ code: draft.code, adjustable: draft.adjustable });
+  const doc = draft && !draft.exercise && simulationDocument({ code: draft.code, adjustable: draft.adjustable });
 
   return (
     <div className="builder">
@@ -104,6 +123,7 @@ export function GenerationStudio({ initial, words }: { initial: StudioDraft | nu
             {KINDS.map((k, i) => <option key={k} value={k}>{words.kinds[i] ?? k}</option>)}
           </select>
         </label>
+        {(draft || lines.length > 0) && <button type="button" className="btn" onClick={newDraft} disabled={waiting}>{words.newDraft}</button>}
       </div>
       <div className="builder-cols">
         <div className="builder-side">
@@ -140,7 +160,10 @@ export function GenerationStudio({ initial, words }: { initial: StudioDraft | nu
                 {words.studentPreview}
               </label>
             </div>
-            {!draft || !doc ? <p className="muted">{words.nothingYet}</p> : previewOn && <SimulationFrame key={`${draft.id}:${doc}`} doc={doc} adjustable={draft.adjustable} words={words.frame} controls />}
+            {!draft ? <p className="muted">{words.nothingYet}</p>
+              : !previewOn ? null
+              : draft.exercise ? <StudioExerciseTry key={`${draft.id}:${draft.updatedAt}`} draftId={draft.id} exercise={draft.exercise} code={draft.code} words={words.tryIt} />
+              : doc && <SimulationFrame key={`${draft.id}:${doc}`} doc={doc} adjustable={draft.adjustable} words={words.frame} controls />}
             <p className="muted">{words.previewNote}</p>
           </section>
           {draft && (

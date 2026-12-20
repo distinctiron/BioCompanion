@@ -16,7 +16,7 @@ type Words = { loading: string; failed: string; title: string; settings: string;
  * and the failure is said; nothing else on the page depends on it. While the tab is hidden its timers
  * are throttled, so silence then is not counted.
  */
-export function SimulationFrame({ doc, adjustable, words, controls = false }: { doc: string; adjustable: Adjustable[]; words: Words; controls?: boolean }) {
+export function SimulationFrame({ doc, adjustable, words, controls = false, bare = false }: { doc: string; adjustable: Adjustable[]; words: Words; controls?: boolean; bare?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [mounted, setMounted] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -84,6 +84,11 @@ export function SimulationFrame({ doc, adjustable, words, controls = false }: { 
   };
 
   const send = (next: Record<string, number>) => frame.current?.contentWindow?.postMessage({ type: "settings", values: next }, "*");
+
+  // Bare: the picture alone (an exercise's drawing in the studio), with no stage, sliders or result line.
+  if (bare) return failed
+    ? <p role="alert" className="alert warning">{words.failed}</p>
+    : mounted ? <iframe ref={frame} title={words.title} sandbox={FRAME_SANDBOX} srcDoc={doc} referrerPolicy="no-referrer" allow="" className="sim-frame" /> : <p className="muted">{words.loading}</p>;
 
   return (
     <div className="sim">

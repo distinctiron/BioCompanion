@@ -398,6 +398,9 @@ form:not(:has(select[name="type"] option[value="short-answer"]:checked)) [data-f
 .spot-board { position: relative; display: block; max-width: 100%; width: fit-content; margin: 0 auto; touch-action: none; }
 .spot-board.marking { cursor: crosshair; }
 .spot-board img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+/* A picture drawn in the locked frame (the studio's drafts): the board is as wide as the frame, which takes no pointer events, so labels drop on the board. */
+.spot-board.drawn { width: 100%; }
+.spot-board.drawn .sim-frame { pointer-events: none; border: 1px solid var(--line); }
 .spot { position: absolute; transform: translate(-50%, -50%); width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); color: var(--surface); display: grid; place-items: center; font-size: 0.8rem; font-weight: 600; pointer-events: none; }
 .chips { list-style: none; margin: 0.75rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .chip { display: inline-block; padding: 0.35rem 0.7rem; border-radius: 999px; background: var(--brand); color: var(--surface); cursor: grab; touch-action: none; user-select: none; }

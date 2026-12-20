@@ -6,8 +6,9 @@ type Pos = { x: number; y: number } | null;
 /**
  * The Student's "label the diagram": drag each label from the list onto the picture. Where each
  * one was dropped goes to the server as hidden fields (x0, y0, …); the spots are not here to be read.
+ * The picture is an image (`url`), or (`picture`) a drawing in the locked frame, as the studio's drafts have.
  */
-export function LabelBoard({ url, title, labels, hint, listLabel, placedText, notPlacedText, moveText }: { url: string; title: string; labels: string[]; hint: string; listLabel: string; placedText: string; notPlacedText: string; moveText: string }) {
+export function LabelBoard({ url, picture, title, labels, hint, listLabel, placedText, notPlacedText, moveText }: { url?: string; picture?: React.ReactNode; title: string; labels: string[]; hint: string; listLabel: string; placedText: string; notPlacedText: string; moveText: string }) {
   const [pos, setPos] = useState<Pos[]>(labels.map(() => null));
   const [drag, setDrag] = useState<{ i: number; at: { x: number; y: number } } | null>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -53,9 +54,9 @@ export function LabelBoard({ url, title, labels, hint, listLabel, placedText, no
   return (
     <div className="label-board">
       <p className="muted">{hint}</p>
-      <div className="viz-stage"><div className="spot-board" ref={board}>
+      <div className="viz-stage"><div className={`spot-board${picture ? " drawn" : ""}`} ref={board}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={title} draggable={false} />
+        {picture ?? <img src={url} alt={title} draggable={false} />}
         {labels.map((l, i) => {
           const p = shown(i);
           return p && <span key={i} ref={(el) => { placedRefs.current[i] = el; }} className="chip placed" role="button" tabIndex={0} aria-label={`${l}: ${placedText}. ${moveText}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, opacity: drag?.i === i ? 0.3 : 1 }}

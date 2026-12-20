@@ -20,6 +20,9 @@ test("Generate a visualization with the assistant, as Teacher: open the studio, 
   await expect(page.getByRole("heading", { name: "Generate content", level: 1 })).toBeVisible();
   await expect(page.getByRole("banner")).toContainText("Local prototype · no sign-in");
   await expect(page.getByLabel("Make")).toHaveValue("Visualization");
+  const plan = page.getByRole("region", { name: "Implementation plan" });
+  await expect(plan.getByRole("listitem").filter({ hasText: "Epic 1: Local-first teacher generation module" })).toContainText("Milestone 1");
+  await expect(plan.getByRole("listitem").filter({ hasText: "Epic 2+: Catalog, classes, student app, assistant, trends" })).toContainText("Depends on Epic 1");
 
   // 2. Describe the visualization to the assistant
   const request = `A labelled cutaway of a mitochondrion ${unique()}`;
@@ -58,18 +61,69 @@ test("Generate an interactive exercise with the assistant, as Teacher: pick a ty
   await page.goto("/studio");
   // 1. Pick an exercise type and describe it
   await page.getByLabel("Make").selectOption("Multiple choice");
-  await ask(page, "Which organelle releases energy from glucose?");
-  // 2. Preview and try the exercise: moving a slider changes what it reports, and nothing is saved
-  const result = preview(page).getByTestId("simulation-result");
-  await expect(result).toContainText("particles: 30");
-  await preview(page).getByRole("slider").first().fill("50");
-  await expect(result).toContainText("particles: 50");
+  const question = "Which organelle releases energy from glucose?";
+  await ask(page, question);
+  // 2. Preview and try the exercise as a student would: pick a choice and check it; nothing is saved
+  const choices = preview(page).getByRole("group", { name: question });
+  await expect(choices.getByRole("radio")).toHaveCount(3);
+  await expect(preview(page).getByRole("slider")).toHaveCount(0);
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  await expect(preview(page).getByRole("alert")).toContainText("Choose an answer first");
+  await choices.getByLabel("Ribosome").check();
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  const result = preview(page).getByRole("region", { name: "Your result" });
+  await expect(result).toContainText("Score: 0%");
+  await choices.getByLabel("Mitochondrion").check();
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 100%");
   await expect(preview(page)).toContainText("Draft · not approved");
   // 3. Approve the draft
   await gate(page).getByLabel("I have checked this content for accuracy").check();
   await gate(page).getByRole("button", { name: "Approve draft" }).click();
   await expect(preview(page)).toContainText("Approved");
   await expect(page.getByLabel("Make")).toHaveValue("Multiple choice");
+  await expect(page.getByLabel("Make")).toBeDisabled();
+
+  // New draft starts the next one: Make is open again and the preview is empty
+  await page.getByRole("button", { name: "New draft" }).click();
+  await expect(page.getByLabel("Make")).toBeEnabled();
+  await expect(preview(page)).toContainText("Nothing generated yet");
+  await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText(question);
+  await page.getByLabel("Make").selectOption("Ordering");
+  await ask(page, "Order the stages of cellular respiration");
+  await expect(preview(page).getByRole("combobox")).toHaveCount(3);
+  for (const [step, place] of [["Glycolysis", "1"], ["Krebs cycle", "2"], ["Electron transport chain", "3"]]) {
+    await preview(page).getByRole("combobox", { name: `Place of ${step}` }).selectOption(place);
+  }
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 100%");
+});
+
+test("Each exercise type the studio makes is tried in its own form: text to type, labels to place", async ({ page }) => {
+  await page.goto("/studio");
+  // A Short answer: the student types it, and it is marked against the draft's model answer
+  await page.getByLabel("Make").selectOption("Short answer");
+  await ask(page, "Why do cells need mitochondria?");
+  await preview(page).getByLabel("Your answer").fill("Mitochondria release energy from glucose");
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  const result = preview(page).getByRole("region", { name: "Your result" });
+  await expect(result).toContainText("Score: 100%");
+  await expect(result).toContainText("Right");
+
+  // A Label the diagram: its picture runs in the locked frame, and the labels are placed on it (here with the keyboard)
+  await page.getByRole("button", { name: "New draft" }).click();
+  await page.getByLabel("Make").selectOption("Label the diagram");
+  await ask(page, "Label the parts of an animal cell");
+  await expect(preview(page).locator(".spot-board iframe")).toBeVisible();
+  // "Nucleus" belongs at (0.3, 0.5), "Mitochondrion" at (0.68, 0.5); a label placed by keyboard starts in the middle
+  await preview(page).getByRole("button", { name: /^Nucleus:/ }).press("Enter");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await preview(page).getByRole("button", { name: /^Mitochondrion: not placed/ }).press("Enter");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await preview(page).getByRole("button", { name: "Check answer" }).click();
+  await expect(result).toContainText("Score: 100%");
 });
 
 test("Give feedback on the prototype, as Teacher: rate a generated draft and leave feedback", async ({ page }) => {
@@ -145,4 +199,15 @@ test("A request to the studio from another machine on the network is refused", a
   expect((await request.get(`${fromNetwork}/login`)).status()).toBe(200);
   // and from this computer the studio answers
   expect((await request.get("/studio")).status()).toBe(200);
+});
+
+test("The deployed app returns 404 for GenerationStudio", async ({ request }) => {
+  // playwright.config.ts starts a second server, as on Vercel (VERCEL=1), on the next port.
+  const deployed = `http://localhost:${Number(process.env.PORT || 3000) + 1}`;
+  expect((await request.get(`${deployed}/studio`)).status()).toBe(404);
+  expect((await request.post(`${deployed}/studio/api/generate`, { data: { kind: "Visualization", text: "A model of a ribosome" } })).status()).toBe(404);
+  expect((await request.post(`${deployed}/studio/api/mark`, { data: { draftId: "x", answer: "y" } })).status()).toBe(404);
+  expect((await request.post(`${deployed}/studio/api/approve`, { data: { draftId: "x", checked: true } })).status()).toBe(404);
+  // the rest of the deployed app answers
+  expect((await request.get(`${deployed}/login`)).status()).toBe(200);
 });

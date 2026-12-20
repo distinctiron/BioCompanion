@@ -108,15 +108,16 @@ async function seedPicture(db: Database, store: MediaStore, secret: string) {
   if (!input.ok) throw new Error(input.error);
   const made = await x.create({ moduleId: mod.id }, input.value);
   if (made) await x.publish(made.id);
-  // Published Exercises of the other types, so their pages can be opened: an Ordering and a label-the-diagram.
+  // Published Exercises of the other types, so their pages can be opened: a label-the-diagram (…1003) and an Ordering
+  // (…1005). Keep their order: the factory opens the label-the-diagram Exercise at …1003.
   const make = async (raw: Parameters<typeof exerciseInput>[0]) => {
     const r = exerciseInput(raw);
     if (!r.ok) throw new Error(r.error);
     const e = await x.create({ moduleId: mod.id }, r.value);
     if (e) await x.publish(e.id);
   };
-  await make({ title: "Order the steps of spreading", type: "ordering", instructions: "Put the steps in order.", prompt: "Arrange the steps.", fields: { step: ["Particles are crowded on one side", "Particles move at random", "Particles spread out evenly"] } });
   await make({ title: "Label the membrane", type: "label-diagram", instructions: "Drag each label onto the picture.", prompt: "Place the labels.", fields: { vizId: [up.id], labelText: ["Crowded side", "Membrane wall"], labelX: ["0.2", "0.5"], labelY: ["0.5", "0.5"] } });
+  await make({ title: "Order the steps of spreading", type: "ordering", instructions: "Put the steps in order.", prompt: "Arrange the steps.", fields: { step: ["Particles are crowded on one side", "Particles move at random", "Particles spread out evenly"] } });
   await seedSimulations(db);
 }
 

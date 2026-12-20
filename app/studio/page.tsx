@@ -5,6 +5,7 @@ import { labels } from "@/i18n/server";
 import { STUDIO_KINDS, studioOpen } from "@/studio";
 import { GenerationStudio } from "@/ui/GenerationStudio";
 import { LanguagePicker } from "@/ui/LanguagePicker";
+import { resultLabels } from "@/ui/exercise-result";
 import { Logo } from "@/ui/Logo";
 
 export const metadata = { title: "Generation studio · Biology Companion" };
@@ -36,13 +37,19 @@ export default async function GenerationStudioPage({ searchParams }: { searchPar
           key={opened?.id ?? "new"}
           initial={opened ?? null}
           words={{
-            heading: t.stHeading, make: t.stMake, kinds: t.stKinds, assistant: t.stAssistant, message: t.stMessage, placeholder: t.stPlaceholder, send: t.assistantSend,
+            heading: t.stHeading, make: t.stMake, newDraft: t.stNewDraft, kinds: t.stKinds, assistant: t.stAssistant, message: t.stMessage, placeholder: t.stPlaceholder, send: t.assistantSend,
             you: t.assistantYou, thinking: t.assistantThinking, aiNote: t.assistantAiNote, conversation: t.sbConversation, noConversation: t.sbNoConversation,
             preview: t.stPreview, draftBadge: t.stDraftBadge, approvedBadge: t.stApprovedBadge, studentPreview: t.stStudentPreview, previewNote: t.stPreviewNote, nothingYet: t.stNothingYet,
             reviewGate: t.stReviewGate, checked: t.stChecked, askForChanges: t.stAskForChanges, approve: t.stApprove, gateRule: t.stGateRule, notChecked: t.stNotChecked, approved: t.stApproved, changesHint: t.stChangesHint,
             feedback: t.stFeedback, useful: t.stUseful, ratings: t.stRatings, whatChange: t.stWhatChange, sendFeedback: t.stSendFeedback, feedbackSaved: t.stFeedbackSaved, feedbackFailed: t.stFeedbackFailed,
             couldNot: t.stCouldNot, unusable: t.stUnusable, blocked: t.stBlocked, retry: t.stRetry,
             frame: { loading: t.simulationLoading, failed: t.simulationFailed, title: t.simulationFrameTitle, settings: t.simulationSettings, result: t.simulationResult, needsScripts: t.simulationNeedsScripts, play: t.sbPlay, pause: t.sbPause, reset: t.sbReset },
+            tryIt: {
+              result: resultLabels(t), questionN: t.questionN, stepsHint: t.stepsHint, stepPosition: t.stepPosition, choosePlace: t.choosePlace,
+              dragHint: t.dragHint, labelsList: t.labelsList, labelPlaced: t.labelPlaced, labelNotPlaced: t.labelNotPlaced, labelMoveKeys: t.labelMoveKeys,
+              markFailed: t.stMarkFailed, markBlocked: t.stMarkBlocked,
+              frame: { loading: t.simulationLoading, failed: t.simulationFailed, title: t.simulationFrameTitle, settings: t.simulationSettings, result: t.simulationResult, needsScripts: t.simulationNeedsScripts },
+            },
           }}
         />
         <section className="panel" aria-labelledby="approved-h">
@@ -59,6 +66,18 @@ export default async function GenerationStudioPage({ searchParams }: { searchPar
               ))}
             </ul>
           )}
+        </section>
+        <section className="panel" aria-labelledby="plan-h">
+          <h2 id="plan-h">{t.stPlan}</h2>
+          <ul className="rows">
+            {t.stPlanItems.map(([title, detail, status]) => (
+              <li key={title} className="row-item">
+                <span className="row-text"><strong>{title}</strong><span className="muted">{detail}</span></span>
+                <span className="badge info">{status}</span>
+              </li>
+            ))}
+          </ul>
+          {t.stPlanNotes.map((note) => <p key={note} className="muted">{note}</p>)}
         </section>
       </main>
     </>
