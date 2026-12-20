@@ -255,7 +255,7 @@ test("threat: a Student cannot decide a Flag, open FlaggedAnswers or change the 
   const r = student.request;
   expect((await r.post(`/api/catalog/subjects/${subjectId}/publish`, { maxRedirects: 0 })).status()).toBe(403);
   expect((await r.post(`/api/catalog/subjects/${subjectId}`, { form: { title: "Mine now", level: "" }, maxRedirects: 0 })).status()).toBe(403);
-  expect((await r.delete(`/api/catalog/subjects/${subjectId}`)).status()).toBe(403);
+  expect((await r.post(`/api/catalog/subjects/${subjectId}/delete`, { maxRedirects: 0 })).status()).toBe(403);
   for (const act of ["publish", "unpublish", "delete"]) {
     expect((await r.post(`/api/catalog/exercises/${exerciseId}`, { form: { action: act, subject: subjectId }, maxRedirects: 0 })).status()).toBe(403);
   }

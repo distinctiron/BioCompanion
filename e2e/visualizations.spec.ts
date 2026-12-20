@@ -141,7 +141,7 @@ test("One person reaching what is not theirs: a Student cannot edit, and cannot 
   for (const url of catalogUrls) {
     expect((await api.post(url, { form: { title: "x", action: "publish" } })).status(), `POST ${url}`).toBe(403);
   }
-  expect((await api.delete(`/api/catalog/subjects/${subjectId}`)).status()).toBe(403);
+  expect((await api.post(`/api/catalog/subjects/${subjectId}/delete`, { maxRedirects: 0 })).status()).toBe(403);
   expect((await api.put("/api/media/file", { data: PIXEL })).status()).toBe(403);
   // drafts and unpublished content: 404, preview or not
   for (const url of [`/catalog/${subjectId}/lessons/${draftId}`, `/catalog/${subjectId}/lessons/${draftId}?preview=1`, "/catalog/00000000-0000-4000-8000-000000000000"]) {

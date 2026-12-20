@@ -77,7 +77,7 @@ test("access: a Student cannot use the editing actions or open a draft; the Teac
   expect((await r.post(`/api/catalog/subjects`, { form: { title: "x", level: "y" } })).status()).toBe(403);
   expect((await r.post(`/api/catalog/subjects/${id}`, { form: { title: "x", level: "y" } })).status()).toBe(403);
   expect((await r.post(`/api/catalog/subjects/${id}/modules`, { form: { name: "x" } })).status()).toBe(403);
-  expect((await r.delete(`/api/catalog/subjects/${id}`)).status()).toBe(403);
+  expect((await r.post(`/api/catalog/subjects/${id}/delete`, { maxRedirects: 0 })).status()).toBe(403);
   expect((await r.get(`/catalog/${id}`)).status()).toBe(404);
   expect((await r.get(`/teacher/catalog`)).status()).toBe(404);
   // the draft is still a draft

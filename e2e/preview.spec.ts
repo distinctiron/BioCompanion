@@ -163,7 +163,7 @@ test("A student cannot reach what is not theirs: drafts, previews and the teache
     expect((await api.post(`/api/catalog/modules/${moduleId}`, { form: { ...form, move }, maxRedirects: 0 })).status()).toBe(403);
   }
   expect((await api.post(`/api/catalog/modules/${moduleId}/lessons`, { form, maxRedirects: 0 })).status()).toBe(403);
-  expect((await api.delete(`/api/catalog/subjects/${subjectId}`)).status()).toBe(403);
+  expect((await api.post(`/api/catalog/subjects/${subjectId}/delete`, { maxRedirects: 0 })).status()).toBe(403);
   // and none of it changed anything: the Teacher still sees the Draft exercise as it was
   await teacher.goto(`/teacher/catalog/${subjectId}`);
   await expect(teacher.getByRole("group", { name: "Exercises: Spores" })).toContainText("Spore check");
