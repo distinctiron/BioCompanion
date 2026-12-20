@@ -22,5 +22,6 @@ export async function factoryPass(req: Request): Promise<Response> {
   const peopleStore = people(db);
   let person = await peopleStore.findOrCreate(pass);
   if (person.role !== pass.role) person = await peopleStore.setRole(person.id, pass.role);
-  return signInResponse(req, person, safeNext(url.searchParams.get("next"), startPage(person.role)));
+  // The pass is how a person signs in inside the factory's frame, on another site: its cookie is always for the frame.
+  return signInResponse(req, person, safeNext(url.searchParams.get("next"), startPage(person.role)), { forFrame: true });
 }

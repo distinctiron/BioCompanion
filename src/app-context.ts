@@ -163,12 +163,18 @@ export function safeNext(next: string | null, fallback: string): string {
   return next;
 }
 
-/** The Set-Cookie that signs the person in (a Teacher, with the passkey used). */
-export async function signInCookie(req: Request, person: Person, passkeyId?: string, opts: { remember?: boolean } = {}): Promise<string> {
+/**
+ * The Set-Cookie that signs the person in (a Teacher, with the passkey used). With `forFrame`
+ * (the factory pass, which only ever signs someone in inside the factory's frame) it is
+ * SameSite=None; Secure; Partitioned whatever the request came over, so it holds in a frame on
+ * another site (browsers keep a Secure cookie on http://localhost too).
+ */
+export async function signInCookie(req: Request, person: Person, passkeyId?: string, opts: { remember?: boolean; forFrame?: boolean } = {}): Promise<string> {
   const { settings, db } = await app();
   await roster(db).markActive(person.id, now());
   const value = sealSession({ personId: person.id, passkeyId }, settings.sessionSecret, now().getTime());
-  return sessionCookieHeader(value, { https: isHttps(req), framed: inFactory(settings), session: opts.remember === false });
+  const forFrame = opts.forFrame === true;
+  return sessionCookieHeader(value, { https: forFrame || isHttps(req), framed: forFrame || inFactory(settings), session: opts.remember === false });
 }
 
 /**
@@ -181,8 +187,8 @@ export function seeOther(path: string, headers: Record<string, string> = {}): Re
 }
 
 /** A redirect that signs the person in, to `next` (a path on this app, see safeNext) or else their start page. */
-export async function signInResponse(req: Request, person: Person, next: string): Promise<Response> {
-  const cookie = await signInCookie(req, person);
+export async function signInResponse(req: Request, person: Person, next: string, opts: { forFrame?: boolean } = {}): Promise<Response> {
+  const cookie = await signInCookie(req, person, undefined, opts);
   return seeOther(safeNext(next, startPage(person.role)), { "set-cookie": cookie });
 }
 

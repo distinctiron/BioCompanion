@@ -54,6 +54,17 @@ describe("factory pass", () => {
     expect(me).toMatchObject({ email: "new.person@x.dk", name: "New Person", role: "Teacher" });
   });
 
+  it("the session cookie holds in the factory's frame on another site, over plain HTTP too", async () => {
+    env({ FACTORY_PASS_KEY: KEY });
+    const pass = makePass({ email: "s@x.dk", name: "S", role: "Student", exp: inAnHour() });
+    const res = await factoryPass(new Request(`http://127.0.0.1:3000/__factory/pass?pass=${encodeURIComponent(pass)}&next=/catalog`));
+    expect(res.status).toBe(303);
+    const cookie = res.headers.get("set-cookie")!;
+    expect(cookie).toMatch(/^session=[^;]+; Path=\/; HttpOnly;/);
+    expect(cookie).toMatch(/SameSite=None; Secure; Partitioned/);
+    expect(cookie).not.toMatch(/SameSite=Lax/);
+  });
+
   it("only sends to a path on the app", async () => {
     env({ FACTORY_PASS_KEY: KEY });
     const res = await get(makePass({ email: "s@x.dk", name: "S", role: "Student", exp: inAnHour() }), "https://evil.example/");
