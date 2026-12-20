@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { FRAME_SANDBOX, HEARTBEAT_MS, REPORT_MAX, START_MS, STALL_MS, type Adjustable } from "../simulation";
 
+/** Each setting at the value it starts with. */
+const startValues = (adjustable: Adjustable[]): Record<string, number> => Object.fromEntries(adjustable.map((a) => [a.id, a.value]));
+
 type Words = { loading: string; failed: string; title: string; settings: string; result: string; needsScripts: string; play?: string; pause?: string; reset?: string };
 
 /**
@@ -19,7 +22,7 @@ export function SimulationFrame({ doc, adjustable, words, controls = false }: { 
   const [failed, setFailed] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState("");
-  const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries(adjustable.map((a) => [a.id, a.value])));
+  const [values, setValues] = useState(() => startValues(adjustable));
   const [run, setRun] = useState(0);
   const [paused, setPaused] = useState(false);
   const lastSeen = useRef(0);
@@ -75,7 +78,7 @@ export function SimulationFrame({ doc, adjustable, words, controls = false }: { 
     setRunning(false);
     setPaused(false);
     setResult("");
-    setValues(Object.fromEntries(adjustable.map((a) => [a.id, a.value])));
+    setValues(startValues(adjustable));
     setFailed(false);
     setRun((n) => n + 1);
   };

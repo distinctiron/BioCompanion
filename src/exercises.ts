@@ -2,8 +2,7 @@ import { newId, type Database } from "./db/database";
 import type { Kind } from "./media";
 import { forStudent as studentSettings, parseSettings, scoreParts, type Fields, type Settings, type StudentSettings } from "./exercise-kinds";
 import { normal, type ShortAnswerMarker } from "./marking";
-import { STARTER } from "./simulation-assistant";
-import { parseSimulation, type SimulationSettings } from "./simulation";
+import { STARTER, parseSimulation, type SimulationSettings } from "./simulation";
 
 export const EXERCISE_TYPES = ["quick-check", "multiple-choice", "label-diagram", "short-answer", "ordering", "visualization", "simulation"] as const;
 export type ExerciseType = (typeof EXERCISE_TYPES)[number];

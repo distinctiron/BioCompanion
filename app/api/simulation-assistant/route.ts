@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (line: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
       try {
-        const result = await assistant.ask({ text, current: body.current as never }, { onChunk: (piece) => send({ type: "chunk", text: piece }), onRestart: () => send({ type: "restart" }) });
+        const result = await assistant.ask({ text, current: body.current }, { onChunk: (piece) => send({ type: "chunk", text: piece }), onRestart: () => send({ type: "restart" }) });
         send({ type: result.status, ...result });
       } catch (error) {
         serverLog().error("simulation-assistant", error);

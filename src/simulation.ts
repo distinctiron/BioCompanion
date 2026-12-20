@@ -130,3 +130,18 @@ export function simulationDocument(s: SimulationSettings): string {
 })();`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:transparent}canvas{display:block;width:100%;height:auto}</style></head><body><canvas id="stage" width="${CANVAS.width}" height="${CANVAS.height}"></canvas><script>${boot}</script></body></html>`;
 }
+
+/**
+ * What is saved to the Exercise: the settings the Teacher left adjustable, and the other settings held at
+ * their value inside the code (the code still reads them from simulation.settings, whatever the frame sends).
+ */
+export function finalSimulation(s: SimulationSettings, adjustableIds: string[]): SimulationSettings {
+  const adjustable = s.adjustable.filter((a) => adjustableIds.includes(a.id));
+  const fixed = Object.fromEntries(s.adjustable.filter((a) => !adjustableIds.includes(a.id)).map((a) => [a.id, a.value]));
+  if (!Object.keys(fixed).length) return { code: s.code, adjustable };
+  const hold = `(function () { var fixed = ${JSON.stringify(fixed)}, own = simulation.settings; Object.defineProperty(simulation, "settings", { get: function () { return Object.assign({}, own, fixed); }, set: function (v) { own = v; } }); })();\n`;
+  return { code: hold + s.code, adjustable };
+}
+
+/** What a new Simulation Exercise holds until the Teacher has built one: it only says so (and the builder replaces it). */
+export const STARTER: SimulationSettings = { code: 'simulation.report("Nothing built yet.");', adjustable: [] };

@@ -10,7 +10,7 @@ import { BUILT_TYPES, EXERCISE_TYPES, QUESTIONS, TYPE_LABEL_KEY, areaInput, exer
 import { cookies } from "next/headers";
 import { library } from "../app-context";
 import { CHOICE_SLOTS, QUESTION_SLOTS, STEP_SLOTS, formFields, type Fields } from "../exercise-kinds";
-import { STARTER } from "../simulation-assistant";
+import { STARTER } from "../simulation";
 import { LabelSpots } from "./LabelSpots";
 import { VisualizationSettings } from "./VisualizationSettings";
 import { TypeSwitch } from "./TypeSwitch";

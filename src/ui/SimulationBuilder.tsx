@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { simulationDocument, type Adjustable, type SimulationSettings } from "../simulation";
-import { finalSimulation, type SimulationAnswer } from "../simulation-assistant";
+import { finalSimulation, simulationDocument, type Adjustable, type SimulationSettings } from "../simulation";
+import type { SimulationAnswer } from "../simulation-assistant";
+import { readJsonLines } from "./ndjson";
 import { SimulationFrame } from "./SimulationFrame";
 import { postJson } from "./post-json";
 
@@ -16,7 +17,12 @@ export type BuilderWords = {
 };
 type Line = { role: "you" | "assistant" | "problem"; text: string };
 type Version = { n: number; at: string; ask: string; code: string; candidates: Adjustable[]; chosen: string[] };
-type Stream = { type: string } & Partial<{ text: string; reply: string; simulation: SimulationSettings }>;
+/** A line of the assistant's stream (see app/api/simulation-assistant/route.ts): a piece of the reply, a restart, or the outcome. */
+type StreamLine = { type: "chunk"; text: string } | { type: "restart" } | ({ type: SimulationAnswer["status"] } & SimulationAnswer);
+const UNAVAILABLE: SimulationAnswer = { status: "unavailable", reason: "ai-down" };
+
+/** The ids of the settings, in order. */
+const idsOf = (adjustable: Adjustable[]) => adjustable.map((a) => a.id);
 
 /** A streaming reply as the Teacher sees it: the words, never the fenced block with the code in it. */
 const wordsOf = (text: string) => text.split("```")[0].trim();
@@ -34,8 +40,8 @@ export function SimulationBuilder({ exerciseId, backHref, heading, initial, word
   const [blocked, setBlocked] = useState(false);
   const [failedText, setFailedText] = useState("");
   const [built, setBuilt] = useState<{ code: string; candidates: Adjustable[] } | null>(initial && { code: initial.code, candidates: initial.adjustable });
-  const [chosen, setChosen] = useState<string[]>(initial?.adjustable.map((a) => a.id) ?? []);
-  const [versions, setVersions] = useState<Version[]>(initial ? [{ n: 1, at: "", ask: "", code: initial.code, candidates: initial.adjustable, chosen: initial.adjustable.map((a) => a.id) }] : []);
+  const [chosen, setChosen] = useState<string[]>(initial ? idsOf(initial.adjustable) : []);
+  const [versions, setVersions] = useState<Version[]>(initial ? [{ n: 1, at: "", ask: "", code: initial.code, candidates: initial.adjustable, chosen: idsOf(initial.adjustable) }] : []);
   const [currentN, setCurrentN] = useState(initial ? 1 : 0);
   const [status, setStatus] = useState<"" | "saved" | "failed">("");
 
@@ -51,48 +57,40 @@ export function SimulationBuilder({ exerciseId, backHref, heading, initial, word
     const show = (reply: string) => setLines((l) => [...l.slice(0, -1), { role: "assistant", text: reply }]);
     const fail = (problem: string) => setLines((l) => [...l.slice(0, -1), { role: "problem", text: problem }]);
     let streamed = "";
-    let outcome: Stream = { type: "unavailable" };
+    let outcome: SimulationAnswer = UNAVAILABLE;
     try {
       const res = await postJson("/api/simulation-assistant", { text, current: built && { code: built.code, adjustable: built.candidates } });
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error("no stream");
-      const decoder = new TextDecoder();
-      let pending = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        pending += decoder.decode(value, { stream: !done });
-        const parts = pending.split("\n");
-        pending = parts.pop() ?? "";
-        for (const part of parts.filter(Boolean)) {
-          const line = JSON.parse(part) as Stream;
-          if (line.type === "chunk") show(wordsOf((streamed += line.text ?? "")));
-          else if (line.type === "restart") show(wordsOf((streamed = "")));
-          else outcome = line;
-        }
-        if (done) break;
-      }
+      await readJsonLines(res, (raw) => {
+        const line = raw as StreamLine;
+        if (line.type === "chunk") show(wordsOf((streamed += line.text)));
+        else if (line.type === "restart") show(wordsOf((streamed = "")));
+        else outcome = line;
+      });
     } catch {
-      outcome = { type: "unavailable" };
+      outcome = UNAVAILABLE;
     }
-    const status = outcome.type as SimulationAnswer["status"];
-    if (status === "answered" && outcome.simulation) {
-      show(outcome.reply ?? "");
-      setBuilt({ code: outcome.simulation.code, candidates: outcome.simulation.adjustable });
-      const ids = outcome.simulation.adjustable.map((a) => a.id);
-      setChosen(ids);
-      const sim = outcome.simulation;
-      const n = versions.reduce((m, v) => Math.max(m, v.n), 0) + 1;
-      setVersions((v) => [...v, { n, at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), ask: text.slice(0, 40), code: sim.code, candidates: sim.adjustable, chosen: ids }]);
-      setCurrentN(n);
+    if (outcome.status === "answered") {
+      show(outcome.reply);
+      addVersion(text, outcome.simulation);
       setDraft("");
-    } else if (status === "blocked") {
+    } else if (outcome.status === "blocked") {
       setLines((l) => l.slice(0, -2));
       setBlocked(true);
     } else {
-      fail(status === "unusable" ? words.unusable : words.couldNot);
+      fail(outcome.status === "unusable" ? words.unusable : words.couldNot);
       setFailedText(text);
     }
     setWaiting(false);
+  }
+
+  /** A new Simulation from the assistant becomes the current version, with all its settings adjustable. */
+  function addVersion(ask: string, sim: SimulationSettings) {
+    const ids = idsOf(sim.adjustable);
+    const n = versions.reduce((m, v) => Math.max(m, v.n), 0) + 1;
+    setBuilt({ code: sim.code, candidates: sim.adjustable });
+    setChosen(ids);
+    setVersions((v) => [...v, { n, at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), ask: ask.slice(0, 40), code: sim.code, candidates: sim.adjustable, chosen: ids }]);
+    setCurrentN(n);
   }
 
   async function save() {

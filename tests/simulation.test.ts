@@ -3,8 +3,7 @@ import { openCheckDatabase } from "@/db/database";
 import { migrate } from "@/db/migrate";
 import { catalog } from "@/catalog";
 import { exercises, isBuilt, simulationInput } from "@/exercises";
-import { STARTER } from "@/simulation-assistant";
-import { FRAME_POLICY, FRAME_SANDBOX, parseSimulation, simulationDocument } from "@/simulation";
+import { FRAME_POLICY, FRAME_SANDBOX, STARTER, parseSimulation, simulationDocument } from "@/simulation";
 
 const STUDENT = "00000000-0000-4000-8000-0000000000aa";
 const slider = { id: "heat", label: "Heat", min: 0, max: 10, step: 1, value: 5 };

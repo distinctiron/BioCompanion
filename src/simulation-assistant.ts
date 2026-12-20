@@ -48,10 +48,10 @@ function parseReply(text: string): { reply: string; simulation?: SimulationSetti
  */
 export function simulationAssistant(ai: Ai) {
   return {
-    async ask(input: { text: string; current?: SimulationSettings }, hooks: Hooks = {}): Promise<SimulationAnswer> {
+    async ask(input: { text: string; current?: unknown }, hooks: Hooks = {}): Promise<SimulationAnswer> {
       const text = input.text.trim().slice(0, REQUEST_MAX);
       if (!text) return { status: "empty" };
-      const current = input.current && parseSimulation(input.current);
+      const current = parseSimulation(input.current);
       const outcome = await ai.ask({
         use: "simulation",
         freeText: text,
@@ -68,18 +68,3 @@ export function simulationAssistant(ai: Ai) {
     },
   };
 }
-
-/**
- * What is saved to the Exercise: the settings the Teacher left adjustable, and the other settings held at
- * their value inside the code (the code still reads them from simulation.settings, whatever the frame sends).
- */
-export function finalSimulation(s: SimulationSettings, adjustableIds: string[]): SimulationSettings {
-  const adjustable = s.adjustable.filter((a) => adjustableIds.includes(a.id));
-  const fixed = Object.fromEntries(s.adjustable.filter((a) => !adjustableIds.includes(a.id)).map((a) => [a.id, a.value]));
-  if (!Object.keys(fixed).length) return { code: s.code, adjustable };
-  const hold = `(function () { var fixed = ${JSON.stringify(fixed)}, own = simulation.settings; Object.defineProperty(simulation, "settings", { get: function () { return Object.assign({}, own, fixed); }, set: function (v) { own = v; } }); })();\n`;
-  return { code: hold + s.code, adjustable };
-}
-
-/** What a new Simulation Exercise holds until the Teacher has built one: it only says so (and the builder replaces it). */
-export const STARTER: SimulationSettings = { code: 'simulation.report("Nothing built yet.");', adjustable: [] };

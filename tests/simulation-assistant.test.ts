@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { standInOutside } from "../src/server/outside/stand-ins";
-import { simulationAssistant, finalSimulation } from "../src/simulation-assistant";
-import { parseSimulation } from "../src/simulation";
+import { simulationAssistant } from "../src/simulation-assistant";
+import { finalSimulation, parseSimulation } from "../src/simulation";
 
 const setup = () => {
   const { outside, ai } = standInOutside();
@@ -29,6 +29,15 @@ describe("the Simulation assistant", () => {
     const prompt = ai.promptsToMainModel().at(-1)!;
     expect(prompt.system).toContain("Asked: Osmosis");
     expect(prompt.messages.at(-1)!.content).toBe("Make it faster");
+  });
+
+  it("ignores a current Simulation that is not one (it comes from the request body as it is)", async () => {
+    const { assistant, ai } = setup();
+    for (const current of ["nonsense", 42, { code: 1, adjustable: "x" }, null]) {
+      const r = await assistant.ask({ text: "Osmosis", current });
+      expect(r.status).toBe("answered");
+      expect(ai.promptsToMainModel().at(-1)!.system).not.toContain("The simulation now");
+    }
   });
 
   it("passes a Teacher's text through the Guard: a blocked text never reaches the model", async () => {

@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { app, seeOther } from "@/app-context";
 import { catalog } from "@/catalog";
 import { exercises, isBuilt, QUESTIONS, type ExerciseError } from "@/exercises";
-import { STARTER } from "@/simulation-assistant";
+import { STARTER } from "@/simulation";
 import { stringEntries } from "@/form-entries";
 import { teacherOrResponse } from "@/ui/access";
 import { cookieHeader, isHttps } from "@/session";

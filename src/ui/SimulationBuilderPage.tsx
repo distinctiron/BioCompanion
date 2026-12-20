@@ -6,7 +6,7 @@ import { labels } from "../i18n/server";
 import { app } from "../app-context";
 import { catalog } from "../catalog";
 import { exercises } from "../exercises";
-import { STARTER } from "../simulation-assistant";
+import { STARTER } from "../simulation";
 import { SimulationBuilder } from "./SimulationBuilder";
 
 /** SimulationBuilder: the Teacher builds the Simulation of a Simulation Exercise with the Simulation assistant (see ./SimulationBuilder). */

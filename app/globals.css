@@ -461,8 +461,6 @@ section.question > .question-actions { justify-content: flex-end; }
 .sim-settings legend { padding: 0 0.4rem; font-weight: 500; }
 .sim-slider input[type="range"] { width: 100%; accent-color: var(--brand); }
 .sim-result { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 720px) {
-}
 
 /* MyAccount */
 .account .card { display: grid; gap: 0.75rem; }
